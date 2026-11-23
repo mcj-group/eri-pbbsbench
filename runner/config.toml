@@ -10,7 +10,7 @@ input = "${REPO_ROOT}/inputs/expt-500M"
 
 [benchmarks.sort]
 location = "comparisonSort"
-algorithm = "sampleSort"
+algorithm = "parlaySampleSort"
 input = "${REPO_ROOT}/inputs/expt-1B"
 
 [benchmarks.histogram]
