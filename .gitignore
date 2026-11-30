@@ -3,3 +3,8 @@
 *testInputs_small
 *Check
 *.pyc
+
+# Ignore untracked files in benchmark and input-generator directories.
+# Existing tracked source files remain tracked.
+/benchmarks/
+/testData/
