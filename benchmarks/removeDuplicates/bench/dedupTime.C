@@ -42,8 +42,8 @@ int timeDedup(sequence<sequence<char>> const &In, int rounds, char* outFile) {
        [&] () {R.clear();},
        [&] () {R = dedup(A);},
        [] () {});
-  if (outFile != NULL) writeSequenceToFile(R, outFile);
-  return 1;
+  if (outFile != NULL) return writeSequenceToFile(R, outFile);
+  return 0;
 }
 
 int main(int argc, char* argv[]) {
