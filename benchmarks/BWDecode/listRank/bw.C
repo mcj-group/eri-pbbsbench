@@ -122,10 +122,10 @@ ucharseq bw_decode_(ucharseq const &s) {
   auto res = parlay::flatten(ordered_blocks);
   t.next("flatten");
 
-  // drop the first character, which is a null character
-  auto rd = parlay::to_sequence(res.cut(0,res.size()-1));
-  t.next("remove first");
-  return rd;
+  // The decoded sentinel is the final byte.
+  res.pop_back();
+  t.next("remove sentinel");
+  return res;
 }
 
 ucharseq bw_decode(ucharseq const &s) {
