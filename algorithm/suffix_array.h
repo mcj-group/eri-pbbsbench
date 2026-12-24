@@ -38,6 +38,8 @@
 //  template <typename indexT>
 //  parlay::sequence<indexT> suffix_array(parlay::sequence<unsigned char> const &s);
 
+#include <atomic>
+#include <cstdint>
 #include <math.h>
 #include "../parlay/parallel.h"
 #include "../parlay/primitives.h"
@@ -148,32 +150,40 @@ parlay::sequence<indexT> suffix_array(UCharRange const &ss) {
   parlay::internal::timer sa_timer("Suffix Array", false);
   size_t n = ss.size();
 
-  // renumber characters densely
-  // start numbering at 1 leaving 0 to indicate end-of-string
-  size_t pad = 48;
-  parlay::sequence<indexT> flags(256, (indexT) 0);
-  parlay::parallel_for (0, n, [&] (size_t i) {
-      if (!flags[ss[i]]) flags[ss[i]] = 1;}, 1000);
-  auto add = [&] (indexT a, indexT b) {return a + b;};
-  indexT m;
-  std::tie(flags, m) = parlay::scan(flags, parlay::make_monoid(add,(indexT) 1));
+  if (n == 0) return {};
 
-  // pad the end of string with 0s
-  auto s = parlay::tabulate(n + pad, [&] (size_t i) -> uchar {
-      return (i < n) ? flags[ss[i]] : 0;});
+  // Concurrent occurrences can mark the same byte.
+  std::atomic<bool> present[256];
+  for (auto& flag : present) std::atomic_init(&flag, false);
+  parlay::parallel_for(0, n, [&](size_t i) {
+    auto& flag = present[ss[i]];
+    if (!flag.load(std::memory_order_relaxed))
+      flag.store(true, std::memory_order_relaxed);
+  }, 1000);
 
+  // Reserve zero for the end of the suffix.
+  indexT flags[256];
+  indexT m = 1;
+  for (size_t i = 0; i < 256; ++i) {
+    flags[i] = m;
+    m += present[i].load(std::memory_order_relaxed);
+  }
   if (verbose) std::cout << "distinct characters = " << m-1 << std::endl;
 
-  // pack characters into 128-bit word, along with the location i
-  // 96 bits for characters, and 32 for location
-  double logm = log2((double) m);
-  indexT nchars = floor(96.0/logm);
-
-  auto Cl = parlay::tabulate(n, [&] (size_t i) -> uint128 {
+  // Pack 96 bits of characters and 32 bits of suffix position.
+  indexT nchars = floor(96.0 / log2(static_cast<double>(m)));
+  auto pack = [&](auto rank) {
+    auto s = parlay::tabulate(n + nchars - 1, [&](size_t i) -> decltype(rank) {
+      return i < n ? flags[ss[i]] : 0;
+    });
+    return parlay::tabulate(n, [&](size_t i) -> uint128 {
       uint128 r = s[i];
-      for (indexT j=1; j < nchars; j++) r = r*m + s[i+j];
+      for (indexT j = 1; j < nchars; ++j) r = r*m + s[i+j];
       return (r << 32) + i;
     });
+  };
+  // Rank 256 cannot be represented by a byte.
+  auto Cl = m <= 256 ? pack(uchar{}) : pack(std::uint16_t{});
   sa_timer.next("copy into 128bit int");
 
   // sort based on packed words ??
