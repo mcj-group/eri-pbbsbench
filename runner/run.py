@@ -121,11 +121,12 @@ def command_for(
     input_path: Path,
     workers: int,
     rounds: int,
+    output_path: Path | None = None,
 ) -> list[str]:
     command = [str(ROOT / "benchmarks" / config["location"] / config["algorithm"] / name)]
     command.extend([
         "-r", str(rounds),
-        "-o", "/dev/null",
+        "-o", str(output_path) if output_path is not None else "/dev/null",
     ])
     if "buckets" in config:
         command.extend(["-b", str(config["buckets"])])

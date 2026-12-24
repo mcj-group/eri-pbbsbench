@@ -48,7 +48,7 @@ void timeLongestRepeatedSubstring(pstring const &s, int rounds, bool verbose, ch
   cout << endl;
   if (outFile != NULL) {
     auto [len, loc1, loc2] = R;
-    pstring nl = parlay::to_sequence("\n");
+    pstring nl{'\n'};
     parlay::sequence<pstring> x{to_chars(len), nl, to_chars(loc1), nl, to_chars(loc2), nl};
     parlay::chars_to_file(flatten(x), outFile);
   }

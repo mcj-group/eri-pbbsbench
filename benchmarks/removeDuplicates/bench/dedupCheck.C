@@ -20,20 +20,25 @@
 // OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 // WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-#include <iostream>
-#include <algorithm>
-#include <cstring>
-#include "parlay/parallel.h"
-#include "parlay/primitives.h"
-#include "common/sequenceIO.h"
-#include "common/atomics.h"
-#include "common/parse_command_line.h"
-using namespace std;
-using namespace benchIO;
+#include "common/validation.h"
 
-int main(int argc, char* argv[]) {
-  commandLine P(argc,argv,"<inFile> <outFile>");
-  pair<char*,char*> fnames = P.IOFileNames();
-  char* infile = fnames.first;
-  char* outfile = fnames.second;
+template<class T>
+int check(std::istream& in, std::istream& out) {
+  auto expected = validation::values<T>(in);
+  auto result = validation::values<T>(out);
+  std::sort(expected.begin(), expected.end());
+  expected.erase(std::unique(expected.begin(), expected.end()), expected.end());
+  std::sort(result.begin(), result.end());
+  validation::require(result == expected, "wrong distinct keys or count");
+  return 0;
+}
+
+int main(int argc, char** argv) {
+  if (argc != 3) return 1;
+  std::ifstream in(argv[1]), out(argv[2]);
+  auto type = validation::header(in);
+  validation::require(type == validation::header(out), "wrong dedup header");
+  if (type == "sequenceInt") return check<int>(in, out);
+  if (type == "sequenceChar") return check<std::string>(in, out);
+  return 1;
 }

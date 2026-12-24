@@ -20,6 +20,7 @@
 // OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 // WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+#include "common/validation.h"
 #include <iostream>
 #include <algorithm>
 #include <cstring>
@@ -35,7 +36,7 @@ void check_sort(sequence<sequence<char>> In,
 		sequence<sequence<char>> Out,
 		LESS less, Key f) {
   sequence<T> in_vals = parseElements<T>(In.cut(1, In.size()));
-  sequence<T> out_vals = parseElements<T>(Out.cut(1, In.size()));
+  sequence<T> out_vals = parseElements<T>(Out.cut(1, Out.size()));
   size_t n = in_vals.size();
   auto sorted_in = parlay::stable_sort(in_vals, less);
   parlay::internal::quicksort(make_slice(in_vals), less);
@@ -61,13 +62,18 @@ int main(int argc, char* argv[]) {
   char* infile = fnames.first;
   char* outfile = fnames.second;
 
+  std::ifstream input(infile);
+  if (validation::header(input) == "sequenceInt")
+    return validation::sorted<int>(input, outfile);
+
   auto In = get_tokens(infile);
   elementType in_type = elementTypeFromHeader(In[0]);
   size_t in_n = In.size() - 1;
 
   auto Out = get_tokens(outfile);
+  if (Out.empty()) return 1;
   elementType out_type = elementTypeFromHeader(Out[0]);
-  size_t out_n = In.size() - 1;
+  size_t out_n = Out.size() - 1;
 
   if (in_type != out_type) {
     cout << "sortCheck: types don't match" << endl;

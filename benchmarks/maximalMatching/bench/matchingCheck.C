@@ -20,6 +20,7 @@
 // OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 // WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+#include "common/validation.h"
 #include <iostream>
 #include <algorithm>
 #include <cstring>
@@ -39,11 +40,14 @@ int checkMaximalMatching(edgeArray<size_t> const &E, parlay::sequence<size_t> co
   parlay::sequence<long> V(n, (long) -1);
   parlay::sequence<bool> flags(m, false);
 
-  parlay::parallel_for (0, nMatches, [&] (size_t i) {
-      long idx = EI[i];
-      V[E[idx].u] = V[E[idx].v] = idx;
-      flags[idx] = 1;
-    });
+  // Validate IDs and disjoint endpoints before indexing or writing flags.
+  for (auto idx : EI) {
+    if (idx >= m) return 1;
+    auto e = E[idx];
+    if (e.u == e.v || V[e.u] != -1 || V[e.v] != -1) return 1;
+    V[e.u] = V[e.v] = idx;
+    flags[idx] = true;
+  }
 
   for (long i=0; i < m; i++) {
     size_t u = E[i].u;
@@ -71,6 +75,6 @@ int main(int argc, char* argv[]) {
   commandLine P(argc,argv,"<inFile> <outfile>");
   pair<char*,char*> fnames = P.IOFileNames();
   edgeArray<size_t> E = readEdgeArrayFromFile<size_t>(fnames.first);
-  parlay::sequence<size_t> Out = readIntSeqFromFile<size_t>(fnames.second);
+  auto Out = validation::indices<size_t>(fnames.second);
   return checkMaximalMatching(E, Out);
 }

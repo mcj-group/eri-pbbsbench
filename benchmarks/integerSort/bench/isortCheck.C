@@ -20,6 +20,7 @@
 // OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 // WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+#include "common/validation.h"
 #include <iostream>
 #include <algorithm>
 #include <cstring>
@@ -59,6 +60,10 @@ int main(int argc, char* argv[]) {
   char* infile = fnames.first;
   char* outfile = fnames.second;
   
+  std::ifstream input(infile);
+  if (validation::header(input) == "sequenceInt")
+    return validation::sorted<uint32_t>(input, outfile);
+
   auto In = get_tokens(infile);
   elementType in_type = elementTypeFromHeader(In[0]);
   size_t in_n = In.size() - 1;

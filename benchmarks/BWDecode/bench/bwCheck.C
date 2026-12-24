@@ -20,23 +20,17 @@
 // OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 // WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-#include <iostream>
-#include <algorithm>
-#include <cstring>
-#include "parlay/parallel.h"
-#include "parlay/primitives.h"
-#include "common/IO.h"
-#include "common/parse_command_line.h"
-#include "bw.h"
-using namespace std;
-using namespace benchIO;
+#include "common/validation.h"
 
-using str_t = parlay::sequence<char>;
-
-int main(int argc, char* argv[]) {
-  commandLine P(argc,argv,"<infile> <outfile>");
-  pair<char*,char*> fnames = P.IOFileNames();
-  str_t In = readStringFromFile(fnames.first);
-  str_t Out = readStringFromFile(fnames.second);
-  return 0;
+int main(int argc, char** argv) {
+  if (argc != 3) return 1;
+  std::ifstream in(argv[1], std::ios::binary), out(argv[2], std::ios::binary);
+  validation::require(in && out, "missing BW file");
+  char a[65536], b[65536];
+  do {
+    in.read(a, sizeof a);
+    out.read(b, sizeof b);
+    validation::require(!in.bad() && !out.bad() && in.gcount() == out.gcount() &&
+                        std::equal(a, a + in.gcount(), b), "BW round trip differs");
+  } while (!in.eof());
 }

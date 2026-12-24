@@ -20,6 +20,7 @@
 // OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 // WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+#include "common/validation.h"
 #include <iostream>
 #include <algorithm>
 #include <cstring>
@@ -43,7 +44,7 @@ int main(int argc, char* argv[]) {
   using graph = wghEdgeArray<vertexId,edgeWeight>;
   
   graph In = readWghEdgeArrayFromFile<vertexId,edgeWeight>(iFile);
-  parlay::sequence<edgeId> Out = readIntSeqFromFile<edgeId>(oFile);
+  auto Out = validation::indices<edgeId>(oFile);
   size_t n = Out.size();
   size_t in_m = In.m;
   //check num edges
@@ -56,8 +57,10 @@ int main(int argc, char* argv[]) {
   
   //check for cycles
   parlay::sequence<bool> flags(in_m, false);
-  parlay::parallel_for(0, n, [&] (size_t i) {flags[Out[i]] = true;});
-  
+  for (auto id : Out) {
+    if (id >= flags.size() || flags[id]) return 1;
+    flags[id] = true;
+  }
   parlay::sequence<WE> E = parlay::pack(In.E, flags);
   graph EA(std::move(E), In.n);
   
@@ -75,7 +78,7 @@ int main(int argc, char* argv[]) {
 	return In[serialMST[i]].weight;}), parlay::addm<double>());
 
   // need to account for roundoff error, and possible equal weight trees
-  if (fabs((total1 - total2)/total1) > 1e-9) {
+  if (!std::isfinite(total1) || fabs(total1 - total2) > 1e-9 * fabs(total2)) {
     cout << "MST has a weight of " << total1 <<
       " but should have a weight of " << total2 << endl;
     return (1);
