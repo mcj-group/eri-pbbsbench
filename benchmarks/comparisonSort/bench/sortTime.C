@@ -39,7 +39,9 @@ int timeSort(sequence<parlay::chars> const &In, Less less, int rounds, bool perm
   if (permute) A = parlay::random_shuffle(A);
   sequence<T> B;
   time_loop(rounds, 2.0,
-	    [&] () {if constexpr(INPLACE) B = A;},
+	    [&] () {
+	      if constexpr(INPLACE) B = A;
+	      else B.clear();},
 	    [&] () {
 	      if constexpr(INPLACE) compSort(B, less);
 	      else B = compSort(A, less);},
