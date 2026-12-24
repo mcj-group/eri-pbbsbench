@@ -60,7 +60,7 @@ using vertexQs = sequence<Qs>;
 // *************************************************************
 
 struct hashTriangles {
-  typedef triang_t* eType;
+  using eType = mesh_slot<triang_t>;
   typedef triang_t* kType;
   eType empty() {return NULL;}
   kType getKey(eType v) { return v;}
@@ -69,7 +69,7 @@ struct hashTriangles {
     return (s->id > s2->id) ? 1 : ((s->id == s2->id) ? 0 : -1);
   }
   bool cas(eType* p, eType o, eType n) {
-    return pbbs::atomic_compare_and_swap(p, o, n);
+    return p->replace(o, n);
   }
   bool replaceQ(eType s, eType s2) {return 0;}
 };
@@ -122,7 +122,10 @@ void reserve_for_insert(vertex_t *v, simplex_t t, Qs *q) {
   // will have its id written.  reserve starts out as -1
   for (size_t i = 0; i < q->vertexQ.size(); i++) {
     //cout << "trying to reserve: " << (q->vertexQ)[i]->reserve << ", " << v->id << endl;
-    pbbs::write_max(&((q->vertexQ)[i]->reserve), v->id, std::less<int>());
+    auto* slot = &(q->vertexQ)[i]->reserve;
+    int old = __atomic_load_n(slot, __ATOMIC_SEQ_CST);
+    while (old < v->id && !__atomic_compare_exchange_n(
+        slot, &old, v->id, true, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {}
   }
 }
 
@@ -199,7 +202,8 @@ bool addCavity(vertex_t *v, simplex_t t, Qs *q, TriangleTable& TT) {
   bool flag = 1;
   for (size_t i = 0; i < q->vertexQ.size(); i++) {
     vertex_t* u = (q->vertexQ)[i];
-    if (u->reserve == v->id) u->reserve = -1; // reset to -1
+    if (__atomic_load_n(&u->reserve, __ATOMIC_SEQ_CST) == v->id)
+      __atomic_store_n(&u->reserve, -1, __ATOMIC_SEQ_CST);
     else flag = 0; // someone else with higher priority reserved u
   }
   if (flag) {
@@ -327,7 +331,7 @@ triangles<point> refineInternal(triangles<point>& Tri) {
   // Each iteration processes all bad triangles from the workQ while
   // adding new bad triangles to a new queue
   while (1) {
-    sequence<triang_t*> badTT = workQ.entries();
+    auto badTT = workQ.entries();
 
     // packs out triangles that are no longer bad
     auto flags = tabulate(badTT.size(), [&] (size_t i) -> bool {

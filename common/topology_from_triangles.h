@@ -20,6 +20,7 @@
 // OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 // WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+#include <atomic>
 #include <iostream>
 #include <algorithm>
 #include "../parlay/hash_table.h"
@@ -47,10 +48,27 @@ using index_t = int;
 using index_pair = pair<index_t,index_t>;
 using edge = pair<index_pair, triang_t*>;
 
-// Hash table to store skinny triangles
+// Parlay probes by copying a slot while other insertions may replace it.
+// Make both the probe and CAS atomic without changing the probing algorithm.
+template<class T>
+class mesh_slot {
+  std::atomic<T*> ptr;
+ public:
+  mesh_slot(T* p = nullptr) : ptr(p) {}
+  mesh_slot(const mesh_slot& other) : ptr(other.ptr.load()) {}
+  mesh_slot& operator=(const mesh_slot& other) {
+    ptr.store(other.ptr.load());
+    return *this;
+  }
+  operator T*() const { return ptr.load(); }
+  T* operator->() const { return ptr.load(); }
+  bool replace(T* old, T* value) { return ptr.compare_exchange_strong(old, value); }
+};
+
+// Hash table to store directed edges
 struct hashEdges {
   using kType = index_pair;
-  using eType = edge*;
+  using eType = mesh_slot<edge>;
   eType empty() {return NULL;}
   kType getKey(eType v) { return v->first;}
   size_t hash(kType s) { return hash64(s.first)+3*(hash64(s.second)); }
@@ -61,7 +79,7 @@ struct hashEdges {
 	    (s1.second < s2.second) ? -1 : 0);
   }
   bool cas(eType* p, eType o, eType n) {
-    return pbbs::atomic_compare_and_swap(p, o, n);
+    return p->replace(o, n);
   }
   bool replaceQ(eType s, eType s2) {return 0;}
 };
