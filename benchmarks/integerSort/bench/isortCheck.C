@@ -36,7 +36,7 @@ void checkSort(sequence<sequence<char>> In,
 	       sequence<sequence<char>> Out,
 	       LESS less) {
   sequence<T> in_vals = parseElements<T>(In.cut(1, In.size()));
-  sequence<T> out_vals = parseElements<T>(Out.cut(1, In.size()));
+  sequence<T> out_vals = parseElements<T>(Out.cut(1, Out.size()));
   size_t n = in_vals.size();
   auto sorted_in = parlay::stable_sort(in_vals, less);
   size_t error = n;
@@ -64,8 +64,12 @@ int main(int argc, char* argv[]) {
   size_t in_n = In.size() - 1;
 
   auto Out = get_tokens(outfile);
+  if (Out.empty()) {
+    cout << argv[0] << ": missing output header" << endl;
+    return 1;
+  }
   elementType out_type = elementTypeFromHeader(Out[0]);
-  size_t out_n = In.size() - 1;
+  size_t out_n = Out.size() - 1;
 
   if (in_type != out_type) {
     cout << argv[0] << ": in and out types don't match" << endl;
