@@ -13,6 +13,7 @@ auto lcp(Seq1 const &s_, Seq2 const &SA_)
   using Uint = typename Seq2::value_type;
   size_t len = 111;
   size_t n = SA.size();
+  if (n < 2) return {};
   t.next("init");
     
   // compare first len characters of adjacent strings from SA.
@@ -32,7 +33,7 @@ auto lcp(Seq1 const &s_, Seq2 const &SA_)
   if (remain.size() == 0) return L_;
 
   // an inverse permutation for SA
-  parlay::sequence<Uint> ISA_(n);
+  auto ISA_ = parlay::sequence<Uint>::uninitialized(n);
   auto ISA = parlay::make_slice(ISA_);
   parlay::parallel_for(0, n, [&] (size_t i) {
 			       ISA[SA[i]] = i;});
@@ -44,19 +45,27 @@ auto lcp(Seq1 const &s_, Seq2 const &SA_)
   //            remain holds indices of the rest of them (i.e., LCP[i] >= len)
   //      after round, len = 2*len and invariant holds for the new len
   do {
-    auto rq = make_range_min(L, std::less<Uint>(), 111);
+    // RMQ may read a cell resolved concurrently. The old sentinel and
+    // new value are both >= len. Only smaller values affect this round.
+    auto live = parlay::delayed_tabulate(n - 1, [&](size_t i) {
+      return __atomic_load_n(&L[i], __ATOMIC_RELAXED);
+    });
+    auto rq = make_range_min(live, std::less<Uint>(), 111);
     t.next("make range");
 
     // see if next len chars resolves LCP
     // set L for those that do, and keep those that do not for next round
-    remain = parlay::filter(remain, [&] (Uint i) {
-		if (SA[i] + len >= n) {L[i] = len; return false;};
-		Uint i1 = ISA[SA[i]+len];
-		Uint i2 = ISA[SA[i+1]+len];
-		size_t l = L[rq.query(i1, i2-1)];
-		if (l < len) {L[i] = len + l; return false;}
-		else return true;
-	     });
+    remain = parlay::filter(remain, [&](size_t i) {
+      size_t l = 0;
+      if (SA[i] + len < n) {
+        Uint i1 = ISA[SA[i] + len];
+        Uint i2 = ISA[SA[i + 1] + len];
+        l = live[rq.query(i1, i2 - 1)];
+        if (l >= len) return true;
+      }
+      __atomic_store_n(&L[i], static_cast<Uint>(len + l), __ATOMIC_RELAXED);
+      return false;
+    });
     t.next("filter");
     len *= 2;
   } while (remain.size() > 0);

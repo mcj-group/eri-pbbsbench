@@ -12,6 +12,7 @@ using result_type = std::tuple<size_t,size_t,size_t>;
 //  3) start of the second string in s
 template <typename IntType>
 result_type lrs_(charseq const &s) {
+  if (s.size() < 2) return {0, 0, 0};
   pbbs_diagnostics::phase_timer t;
 
   parlay::sequence<IntType> sa = suffix_array<IntType>(s);
