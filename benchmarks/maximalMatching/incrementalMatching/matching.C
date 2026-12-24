@@ -26,7 +26,7 @@
 #include "parlay/primitives.h"
 #include "common/graph.h"
 #include "common/speculative_for.h"
-#include "common/get_time.h"
+#include "common/benchmark_diagnostics.h"
 #include "matching.h"
 using namespace std;
 
@@ -68,18 +68,18 @@ struct matchStep {
 parlay::sequence<edgeId> maximalMatching(edges const &E) {
   size_t n = max(E.numCols,E.numRows);
   size_t m = E.nonZeros;
-  timer t("max matching", true);
+  pbbs_diagnostics::phase_timer t;
   
   parlay::sequence<reservation> R(n);
   parlay::sequence<bool> matched(n, false);
   matchStep mStep(E, R, matched);
   t.next("init");
   pbbs::speculative_for<edgeId>(mStep, 0, m, 10, 0);
-  t.next("speculative for");
+  t.next("speculative_for");
   parlay::sequence<edgeId> matchingIdx =
     parlay::pack(parlay::delayed_seq<edgeId>(n, [&] (size_t i) {return R[i].get();}),
 		 parlay::tabulate(n, [&] (size_t i) -> bool {return R[i].reserved();}));
-  t.next("speculative for");
-  cout << "number of matches = " << matchingIdx.size() << endl;
+  t.next("pack");
+  pbbs_diagnostics::progress("matches", matchingIdx.size());
   return matchingIdx;
 }  

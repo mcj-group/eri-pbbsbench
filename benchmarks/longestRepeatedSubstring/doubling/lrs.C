@@ -1,5 +1,5 @@
 #include "parlay/sequence.h"
-#include "parlay/internal/get_time.h"
+#include "common/benchmark_diagnostics.h"
 #include "algorithm/suffix_array.h"
 #include "algorithm/lcp.h"
 
@@ -12,16 +12,16 @@ using result_type = std::tuple<size_t,size_t,size_t>;
 //  3) start of the second string in s
 template <typename IntType>
 result_type lrs_(charseq const &s) {
-  parlay::internal::timer t("lrs", true);
+  pbbs_diagnostics::phase_timer t;
 
   parlay::sequence<IntType> sa = suffix_array<IntType>(s);
-  t.next("suffix array");
+  t.next("suffix_array");
 
   parlay::sequence<IntType> lcps = lcp(s, sa);
   t.next("lcps");
 
   size_t idx = parlay::max_element(lcps, std::less<IntType>())-lcps.begin();
-  t.next("max element");
+  t.next("max_element");
     
   return result_type(lcps[idx],sa[idx],sa[idx+1]);
 }

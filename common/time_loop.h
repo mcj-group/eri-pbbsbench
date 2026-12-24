@@ -1,4 +1,5 @@
 #pragma once
+#include "benchmark_diagnostics.h"
 #include "../parlay/internal/get_time.h"
 
 #ifndef PBBS_BENCHMARK_NAME
@@ -46,13 +47,13 @@ inline void report(double elapsed) {
 template<class F, class G, class H>
 void time_loop(int rounds, double delay, F initf, G runf, H endf,
                const char* name = PBBS_BENCHMARK_NAME) {
-  (void)name; // used only when scheduling snapshots are enabled
   parlay::internal::timer t;
   // run for delay seconds to "warm things up"
   // will skip if delay is zero
   while (t.total_time() < delay) {
     pbbs_time_detail::invoke(initf);
     pbbs_time_detail::invoke(runf);
+    pbbs_diagnostics::finish(name, 0);
     pbbs_time_detail::invoke(endf);
   }
   t.reset();
@@ -67,6 +68,7 @@ void time_loop(int rounds, double delay, F initf, G runf, H endf,
 #if defined(PARLAY_OPENCILK) && defined(CILK_STATS) && CILK_STATS
     pbbs_stats::record(pbbs_stats::capture(), name, i + 1);
 #endif
+    pbbs_diagnostics::finish(name, i + 1);
     pbbs_time_detail::report(elapsed);
     pbbs_time_detail::invoke(endf);
   }

@@ -33,7 +33,7 @@ using namespace std;
 using namespace benchIO;
 
 void timeMIS(Graph const &G, int rounds, char* outFile) {
-  parlay::sequence<char> flags = maximalIndependentSet(G);
+  parlay::sequence<char> flags;
   time_loop(rounds, 1.0,
 	    [&] () {flags.clear();},
 	    [&] () {flags = maximalIndependentSet(G);},

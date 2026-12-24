@@ -27,7 +27,7 @@
 #include "parlay/parallel.h"
 #include "common/graph.h"
 #include "common/speculative_for.h"
-#include "common/get_time.h"
+#include "common/benchmark_diagnostics.h"
 #include "algorithm/union_find.h"
 #include "MST.h"
 
@@ -86,7 +86,7 @@ struct UnionFindStep {
 };
 
 parlay::sequence<edgeId> mst(wghEdgeArray<vertexId,edgeWeight> &E) { 
-  timer t("mst", true);
+  pbbs_diagnostics::phase_timer t;
   size_t m = E.m;
   size_t n = E.n;
   size_t k = min<size_t>(5 * n / 4, m);
@@ -100,17 +100,17 @@ parlay::sequence<edgeId> mst(wghEdgeArray<vertexId,edgeWeight> &E) {
       return indexedEdge(E[i].u, E[i].v, i, E[i].weight);});
 
   auto IW1 = parlay::sort(IW, edgeLess);
-  t.next("sort edges");
+  t.next("sort_edges");
 
   parlay::sequence<bool> mstFlags(m, false);
   unionFind<vertexId> UF(n);
   parlay::sequence<reservation> R(n);
   UnionFindStep UFStep1(IW1, UF, R,  mstFlags);
   pbbs::speculative_for<vertexId>(UFStep1, 0, IW1.size(), 20, false);
-  t.next("union find loop");
+  t.next("union_find");
 
   parlay::sequence<edgeId> mst = parlay::pack_index<edgeId>(mstFlags);
-  t.next("pack out results");
+  t.next("pack");
 
   return mst;
 }

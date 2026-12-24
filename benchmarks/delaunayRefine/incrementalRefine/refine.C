@@ -23,7 +23,7 @@
 #include <vector>
 #include "parlay/primitives.h"
 #include "parlay/hash_table.h"
-#include "common/get_time.h"
+#include "common/benchmark_diagnostics.h"
 #include "common/topology.h"
 #include "common/atomics.h"
 #include "refine.h"
@@ -280,7 +280,7 @@ size_t addRefiningVertices(Slice &V, TriangleTable &TT, vertexQs& VQ) {
 #define QSIZE 20000
 
 triangles<point> refineInternal(triangles<point>& Tri) {
-  timer t("Delaunay Refine");
+  pbbs_diagnostics::phase_timer t;
   int expandFactor = 4;
   size_t n = Tri.numPoints();
   size_t m = Tri.numTriangles();
@@ -293,7 +293,7 @@ triangles<point> refineInternal(triangles<point>& Tri) {
   sequence<vertex_t*> V(extraVertices);
   
   std::tie(Triangles, Vertices) = topology_from_triangles(Tri, extraVertices);
-  t.next("from Triangles");
+  t.next("from_triangles");
   
   //  set up extra triangles
   parallel_for (m, totalTriangles, [&] (size_t i) {
@@ -322,7 +322,7 @@ triangles<point> refineInternal(triangles<point>& Tri) {
   });
 
   vertexQs VQ(QSIZE);
-  t.next("Start");
+  t.next("start");
 
   // Each iteration processes all bad triangles from the workQ while
   // adding new bad triangles to a new queue
@@ -335,7 +335,7 @@ triangles<point> refineInternal(triangles<point>& Tri) {
     auto badT = pack(badTT, flags);
     size_t numBad = badT.size();
 
-    cout << "numBad = " << numBad << endl;
+    pbbs_diagnostics::progress("numBad", numBad);
     if (numBad == 0) break;
     if (numPoints + numBad > totalVertices) {
       cout << "ran out of vertices" << endl;
@@ -366,23 +366,23 @@ triangles<point> refineInternal(triangles<point>& Tri) {
   }
 
   t.next("refinement");
-  std::cout << numTriangs << " : " << Vertices.size() << " : " << numPoints << std::endl;
+  pbbs_diagnostics::progress("allocated_triangles", numTriangs);
+  pbbs_diagnostics::progress("vertex_capacity", Vertices.size());
+  pbbs_diagnostics::progress("allocated_points", numPoints);
   
   // Extract Vertices for result
   auto flag = tabulate(numPoints, [&] (size_t i) -> bool {
     return (Vertices[i].badT == NULL);});
 
-  std::cout << "here" << std::endl;
   sequence<size_t> I = pack_index(flag);
   size_t n0 = I.size();
   sequence<point> rp(n0);
 
-  std::cout << "here2" << std::endl;
   parallel_for (0, n0, [&] (size_t i) {
     Vertices[I[i]].id = i;
     rp[i] = Vertices[I[i]].pt;
   });
-  cout << "total points = " << n0 << endl;
+  pbbs_diagnostics::progress("total_points", n0);
 
   // Extract Triangles for result
   I = pack_index(tabulate(numTriangs, [&] (size_t i) -> bool {
@@ -393,7 +393,7 @@ triangles<point> refineInternal(triangles<point>& Tri) {
     tri r = {t.vtx[0]->id, t.vtx[1]->id, t.vtx[2]->id};
     return r;});
 
-  cout << "total triangles = " << I.size() << endl;
+  pbbs_diagnostics::progress("total_triangles", I.size());
   t.next("finish");
   return triangles<point>(std::move(rp), std::move(rt));
 }
