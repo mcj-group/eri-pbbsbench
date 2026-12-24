@@ -63,11 +63,12 @@ ucharseq bw_decode_(ucharseq const &s) {
   links[0].next += n;
   parlay::parallel_for(0, n/block_size + 2, [&] (Int i) {
       size_t j = r.ith_rand(i)%n;
-      auto lnk = links[j].next;
-      // if not already incremented, add n (race is Ok, only inc. once)
+      // Duplicate draws may touch the same link and flag. All concurrent
+      // accesses are relaxed atomics until the marking loop joins.
+      auto lnk = __atomic_load_n(&links[j].next, __ATOMIC_RELAXED);
       if (lnk < n) {
-	head_flags[lnk] = true;
-	links[j].next = lnk + n;
+        __atomic_store_n(&head_flags[lnk], true, __ATOMIC_RELAXED);
+        __atomic_store_n(&links[j].next, lnk + n, __ATOMIC_RELAXED);
       }
     }, 1000);
 
