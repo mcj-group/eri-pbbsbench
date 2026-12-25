@@ -8,7 +8,17 @@ test -f parlaylib/include/parlay/primitives.h || {
 }
 mkdir -p .build-parlay
 tmp=$(mktemp -d .build-parlay/headers.XXXXXXXX)
-trap 'rm -rf -- "$tmp"' EXIT
+cleanup() {
+  # A shared filesystem may briefly report a nonempty directory after unlink.
+  # Leftover staging files must not change the header preparation exit status.
+  local delay
+  for delay in 0.1 0.5 1; do
+    rm -rf -- "$tmp" 2>/dev/null && return 0
+    sleep "$delay"
+  done
+  rm -rf -- "$tmp" || echo "warning: could not remove temporary headers in $tmp" >&2
+}
+trap cleanup EXIT
 cp -R parlaylib/include/parlay "$tmp/parlay"
 for patch in parlay-patches/*.patch; do
   git apply --directory="$tmp" "$patch"
