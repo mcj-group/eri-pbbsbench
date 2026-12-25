@@ -34,25 +34,24 @@ struct unionFind {
   parlay::sequence<vertexId> parents;
 
   bool is_root(vertexId u) {
-    return parents[u] < 0;}
+    return __atomic_load_n(&parents[u], __ATOMIC_RELAXED) < 0;}
 
   // initialize n elements all as roots
   unionFind(size_t n) {
     parents = parlay::sequence<vertexId>(n, -1);}
 
   vertexId find(vertexId i) {
-    if (is_root(i)) return i;
-    vertexId p = parents[i];
-    if (is_root(p)) return p;
-
-    // find root, shortcutting along the way
-    do {
-      vertexId gp = parents[p];
-      parents[i] = gp;
+    // Concurrent finds can shortcut a shared path. The reserve phase
+    // finishes before linking, so no ordering between parent cells is needed.
+    vertexId p = __atomic_load_n(&parents[i], __ATOMIC_RELAXED);
+    if (p < 0) return i;
+    while (true) {
+      vertexId gp = __atomic_load_n(&parents[p], __ATOMIC_RELAXED);
+      if (gp < 0) return p;
+      __atomic_store_n(&parents[i], gp, __ATOMIC_RELAXED);
       i = p;
       p = gp;
-    } while (!is_root(p));
-    return p;
+    }
   }
 
   // If using "union" then "parents" are used both as
@@ -73,11 +72,13 @@ struct unionFind {
   // to smaller vertexId).
   // Does not use ranks.
   void link(vertexId u, vertexId v) {
-    parents[u] = v;}
+    __atomic_store_n(&parents[u], v, __ATOMIC_RELAXED);
+  }
 
   // returns true if successful
   bool tryLink(vertexId u, vertexId v) {
-    return (parents[u] == -1 &&
-	    pbbs::atomic_compare_and_swap(&parents[u], -1, v));
+    vertexId expected = -1;
+    return __atomic_compare_exchange_n(&parents[u], &expected, v, false,
+                                       __ATOMIC_RELAXED, __ATOMIC_RELAXED);
   }
 };
