@@ -330,7 +330,9 @@ triangles<point> refineInternal(triangles<point>& Tri) {
   // Each iteration processes all bad triangles from the workQ while
   // adding new bad triangles to a new queue
   while (1) {
-    auto badTT = workQ.entries();
+    auto badTT = workQ.entries([](const hashTriangles::eType& slot) -> triang_t* {
+      return slot;
+    });
 
     // packs out triangles that are no longer bad
     auto flags = tabulate(badTT.size(), [&] (size_t i) -> bool {

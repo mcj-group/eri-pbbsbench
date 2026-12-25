@@ -1,0 +1,14 @@
+--- a/parlay/hash_table.h
++++ b/parlay/hash_table.h
+@@ -230,4 +230,11 @@
+   }
+
++  // Extract plain entries from concurrent slots after insertion joins.
++  template<class Map>
++  auto entries(Map map) {
++    return internal::filter_map(make_slice(TA),
++        [&](const eType& v) { return v != empty; }, map);
++  }
++
+   // returns all the current entries compacted into a sequence
+   sequence<eType> entries() {
