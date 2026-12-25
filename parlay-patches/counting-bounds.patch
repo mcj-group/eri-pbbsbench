@@ -1,0 +1,115 @@
+--- a/parlay/internal/counting_sort.h
++++ b/parlay/internal/counting_sort.h
+@@ -10,4 +10,5 @@
+ #include <iterator>
+ #include <limits>
++#include <stdexcept>
+ #include <type_traits>
+ #include <utility>
+@@ -41,5 +42,5 @@
+   for (size_t j = 0; j < n; j++) {
+     size_t k = Keys[j];
+-    assert(k < num_buckets);
++    if (k >= num_buckets) throw std::out_of_range("counting sort key");
+     local_counts[k]++;
+   }
+@@ -48,12 +49,21 @@
+
+ // write to destination, where offsets give start of each bucket
+-template <typename assignment_tag, typename InSeq, typename OffsetIterator, typename KeySeq>
+-void seq_write_(InSeq In, KeySeq Keys, OffsetIterator offsets, size_t num_buckets) {
+-  // copy to local offsets to avoid false sharing
++template <typename assignment_tag, typename InSeq, typename OffsetIterator,
++          typename KeySeq, typename CountIterator>
++void seq_write_(InSeq In, KeySeq Keys, OffsetIterator offsets,
++                CountIterator counts, size_t num_buckets) {
+   using oi = typename std::iterator_traits<OffsetIterator>::value_type;
+-  auto local_offsets = sequence<oi>::uninitialized(num_buckets);
+-  for (size_t i = 0; i < num_buckets; i++) local_offsets[i] = offsets[i];
++  // A lazy key may change between counting and scatter. Never cross
++  // another block's allocation, even in release builds.
++  struct cursor { oi next; size_t remaining; };
++  auto local = sequence<cursor>::uninitialized(num_buckets);
++  for (size_t i = 0; i < num_buckets; ++i)
++    assign_uninitialized(local[i], cursor{offsets[i], counts[i]});
+   for (size_t j = 0; j < In.size(); j++) {
+-    oi k = local_offsets[Keys[j]]++;
++    size_t bucket = Keys[j];
++    if (bucket >= num_buckets || !local[bucket].remaining)
++      throw std::out_of_range("counting sort bucket overflow");
++    --local[bucket].remaining;
++    oi k = local[bucket].next++;
+     // needs to be made portable
+     #if defined(__GNUC__) || defined(__clang__)
+@@ -65,30 +75,33 @@
+ }
+
+-// write to destination, where offsets give end of each bucket
+-template <typename assignment_tag, typename InSeq, typename OutIterator, typename OffsetIterator, typename KeySeq>
+-void seq_write_down_(InSeq In, OutIterator Out, KeySeq Keys,
+-                     OffsetIterator offsets, size_t) {  // num_buckets) {
+-  for (std::ptrdiff_t j = In.size() - 1; j >= 0; j--) {
+-    auto k = --offsets[Keys[j]];
+-    assign_dispatch(Out[k], In[j], assignment_tag());
+-  }
+-}
+-
+-// Sequential counting sort internal
++// Sequential passes fill downwards in reverse input order. Retain both
++// boundaries, as in the Rust implementation, to check each bucket.
+ template <typename assignment_tag, typename InS, typename OutS, typename CountIterator, typename KeyS>
+ void seq_count_sort_(InS In, OutS Out, KeyS Keys, CountIterator counts,
+                      size_t num_buckets) {
+-  // count size of each bucket
+-  seq_count_(In, Keys, counts, num_buckets);
+-
+-  // generate offsets for buckets
+-  size_t s = 0;
+-  for (size_t i = 0; i < num_buckets; i++) {
+-    s += counts[i];
+-    counts[i] = s;
+-  }
+-
+-  // send to destination
+-  seq_write_down_<assignment_tag>(In, Out.begin(), Keys, counts, num_buckets);
++  using count_type = typename std::iterator_traits<CountIterator>::value_type;
++  count_type small[256];
++  sequence<count_type> large;
++  if (num_buckets > 256) large = sequence<count_type>::uninitialized(num_buckets);
++  auto ends = num_buckets <= 256 ? small : large.begin();
++  std::fill_n(counts, num_buckets, 0);
++  for (size_t i = 0; i < In.size(); ++i) {
++    size_t k = Keys[i];
++    if (k >= num_buckets) throw std::out_of_range("counting sort key");
++    ++counts[k];
++  }
++  count_type sum = 0;
++  for (size_t k = 0; k < num_buckets; ++k) {
++    auto count = counts[k];
++    counts[k] = sum;
++    sum += count;
++    ends[k] = sum;
++  }
++  for (size_t i = In.size(); i-- > 0;) {
++    size_t k = Keys[i];
++    if (k >= num_buckets || ends[k] == counts[k])
++      throw std::out_of_range("counting sort bucket overflow");
++    assign_dispatch(Out[--ends[k]], In[i], assignment_tag());
++  }
+ }
+
+@@ -195,6 +208,6 @@
+                  size_t end = (std::min)(start + block_size, n);
+                  seq_write_<assignment_tag>(In.cut(start, end), Keys.cut(start, end),
+-					    dest_offsets.begin() + i * num_buckets,
+-					    num_buckets);
++                                            dest_offsets.begin() + i * num_buckets,
++                                            counts.begin() + i * num_buckets, num_buckets);
+                },
+                1, is_nested);
+@@ -273,4 +286,4 @@
+     seq_write_<uninitialized_copy_tag>(In.cut(start, end), Keys.cut(start, end),
+          dest_offsets.begin() + i * num_buckets,
+-         num_buckets);
++         counts.begin() + i * num_buckets, num_buckets);
+   }, 1);
