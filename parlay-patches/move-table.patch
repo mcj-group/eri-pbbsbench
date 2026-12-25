@@ -1,0 +1,11 @@
+--- a/parlay/hash_table.h
++++ b/parlay/hash_table.h
+@@ -69,8 +69,6 @@
+       TA(sequence<eType>(m, empty)) {
+   }
+
+-  ~hashtable() { }
+-
+   // prioritized linear probing
+   //   a new key will bump an existing key up if it has a higher priority
+   //   an equal key will replace an old key if replaceQ(new,old) is true
