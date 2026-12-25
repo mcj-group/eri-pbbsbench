@@ -1,6 +1,9 @@
 #pragma once
 #include "benchmark_diagnostics.h"
 #include "../parlay/internal/get_time.h"
+#include <chrono>
+#include <iomanip>
+#include <iostream>
 
 #ifndef PBBS_BENCHMARK_NAME
 #define PBBS_BENCHMARK_NAME "benchmark"
@@ -38,33 +41,34 @@ __attribute__((noinline)) void invoke(F& f) { f(); }
 // Match the existing timer's output, but print only after stopping/capturing.
 inline void report(double elapsed) {
   std::ios::fmtflags flags = std::cout.flags();
-  std::cout.precision(4);
+  const auto precision = std::cout.precision(9);
   std::cout << std::fixed << "Parlay time: " << elapsed << std::endl;
   std::cout.flags(flags);
+  std::cout.precision(precision);
 }
 }
 
 template<class F, class G, class H>
 void time_loop(int rounds, double delay, F initf, G runf, H endf,
                const char* name = PBBS_BENCHMARK_NAME) {
-  parlay::internal::timer t;
+  using clock = std::chrono::steady_clock;
+  const auto warmup_start = clock::now();
   // run for delay seconds to "warm things up"
   // will skip if delay is zero
-  while (t.total_time() < delay) {
+  while (clock::now() - warmup_start < std::chrono::duration<double>(delay)) {
     pbbs_time_detail::invoke(initf);
     pbbs_time_detail::invoke(runf);
     pbbs_diagnostics::finish(name, 0);
     pbbs_time_detail::invoke(endf);
   }
-  t.reset();
   for (int i=0; i < rounds; i++) {
     pbbs_time_detail::invoke(initf);
 #if defined(PARLAY_OPENCILK) && defined(CILK_STATS) && CILK_STATS
     pbbs_stats::capture(); // discard setup, warmup and the preceding gap
 #endif
-    t.start();
+    const auto start = clock::now();
     pbbs_time_detail::invoke(runf);
-    double elapsed = t.stop();
+    double elapsed = std::chrono::duration<double>(clock::now() - start).count();
 #if defined(PARLAY_OPENCILK) && defined(CILK_STATS) && CILK_STATS
     pbbs_stats::record(pbbs_stats::capture(), name, i + 1);
 #endif
