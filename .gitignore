@@ -8,3 +8,5 @@
 # Existing tracked source files remain tracked.
 /benchmarks/
 /testData/
+
+/.build-parlay/

@@ -1,0 +1,49 @@
+--- a/parlay/internal/integer_sort.h
++++ b/parlay/internal/integer_sort.h
+@@ -96,34 +96,19 @@
+    [[maybe_unused]] slice<TmpIterator, TmpIterator> Tmp,
+                     GetKey const &g,
+                     size_t key_bits) {
+-  if constexpr (inplace_tag::value == true) {
+-    static_assert(std::is_same_v<assignment_tag, uninitialized_relocate_tag>);
+-    seq_radix_sort_(In, Out, g, key_bits, true);
+-  }
+-  else {
+-    bool odd = ((key_bits - 1) / radix) & 1;
+-    size_t n = In.size();
+-    if (odd) {
+-      // We could just use assign_dispatch(Tmp[i], In[i]) for each i, but we
+-      // can optimize better by calling destructive_move_slice, since this
+-      // has the ability to memcpy multiple elements at once
+-      if constexpr (std::is_same_v<assignment_tag, uninitialized_relocate_tag>) {
+-        uninitialized_relocate_n(Tmp.begin(), In.begin(), Tmp.size());
+-      }
+-      else {
+-        for (size_t i = 0; i < n; i++)
+-          assign_uninitialized(Tmp[i], In[i]);
+-      }
++  if constexpr (std::is_same_v<assignment_tag, uninitialized_relocate_tag>) {
++    // Recursive calls pass In as Tmp. Start on that initialized buffer and
++    // let the final pass parity determine whether a copy-back is needed.
++    seq_radix_sort_(In, Out, g, key_bits, inplace_tag::value);
++  } else {
++    static_assert(!inplace_tag::value);
++    // The root must preserve In. Choose the start that finishes in Out.
++    if (((key_bits - 1) / radix) & 1) {
++      for (size_t i = 0; i < In.size(); ++i) assign_uninitialized(Out[i], In[i]);
++      seq_radix_sort_(Out, Tmp, g, key_bits, true);
++    } else {
++      for (size_t i = 0; i < In.size(); ++i) assign_uninitialized(Tmp[i], In[i]);
+       seq_radix_sort_(Tmp, Out, g, key_bits, false);
+-    } else {
+-      if constexpr (std::is_same_v<assignment_tag, uninitialized_relocate_tag>) {
+-        uninitialized_relocate_n(Out.begin(), In.begin(), Out.size());
+-      }
+-      else {
+-        for (size_t i = 0; i < n; i++)
+-          assign_uninitialized(Out[i], In[i]);
+-      }
+-      seq_radix_sort_(Out, Tmp, g, key_bits, true);
+     }
+   }
+ }

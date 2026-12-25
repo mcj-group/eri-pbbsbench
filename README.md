@@ -20,3 +20,11 @@ And here is a paper outlining the benchmarks:
 [The problem-based benchmark suite (PBBS), V2](https://dl.acm.org/doi/10.1145/3503221.3508422)<br>
 Daniel Anderson, Guy E. Blelloch, Laxman Dhulipala, Magdalen Dobson, and Yihan Sun<br>
 ACM SIGPLAN Symposium on Principles & Practice of Parallel Programming (PPoPP), 2022
+
+## Parlay headers
+
+The main Makefile and the local benchmark runner prepare the headers automatically.
+Before compiling a single benchmark directly, run `make prepare-parlay` here.
+The `parlay` symlink points to generated headers under `.build-parlay/`.
+Keep local changes in `parlay-patches/*.patch` against the pinned
+`parlaylib/include/` tree. The build never edits the upstream submodule.
