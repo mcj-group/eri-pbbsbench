@@ -38,7 +38,7 @@ using namespace std;
 //   Flags = 1 indicates chosen
 //   Flags = 2 indicates a neighbor is chosen
 struct MISstep {
-  char flag;
+  char flag = 0;
   parlay::sequence<char> &Flags;
   Graph const &G;
   MISstep(parlay::sequence<char> & F, const Graph &G) : Flags(F), G(G) {}

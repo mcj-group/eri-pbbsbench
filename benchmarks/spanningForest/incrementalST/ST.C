@@ -33,7 +33,7 @@
 using reservation = pbbs::reservation<edgeId>;
 
 struct unionFindStep {
-  vertexId u;  vertexId v;  
+  vertexId u = 0, v = 0;
   edgeArray<vertexId> const &E;
   parlay::sequence<reservation> &R;
   unionFind<vertexId> &UF;
