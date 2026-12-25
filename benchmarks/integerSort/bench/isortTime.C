@@ -31,8 +31,9 @@ using namespace std;
 using namespace benchIO;
 
 template <class T>
-void timeIntegerSort(sequence<sequence<char>> In, int rounds, int bits, char* outFile) {
+void timeIntegerSort(sequence<sequence<char>>& In, int rounds, int bits, char* outFile) {
   auto in_vals = parseElements<T>(In.cut(1, In.size()));
+  In.clear();  // Release the token array before warm-up.
   size_t n = in_vals.size();
   sequence<T> R;
   time_loop(rounds, 1.0,

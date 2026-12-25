@@ -32,8 +32,9 @@ using namespace std;
 using namespace benchIO;
 
 template <typename T, typename Less>
-int timeSort(sequence<parlay::chars> const &In, Less less, int rounds, bool permute, char* outFile) {
+int timeSort(sequence<parlay::chars>& In, Less less, int rounds, bool permute, char* outFile) {
   sequence<T> A = parseElements<T>(In.cut(1, In.size()));
+  In.clear();  // Release the token array before warm-up.
   
   size_t n = A.size();
   if (permute) A = parlay::random_shuffle(A);

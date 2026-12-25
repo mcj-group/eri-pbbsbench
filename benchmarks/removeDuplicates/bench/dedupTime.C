@@ -34,8 +34,9 @@ using namespace benchIO;
 using parlay::sequence;
 
 template <typename T>
-int timeDedup(sequence<sequence<char>> const &In, int rounds, char* outFile) {
+int timeDedup(sequence<sequence<char>>& In, int rounds, char* outFile) {
   sequence<T> A = parseElements<T>(In.cut(1, In.size()));
+  In.clear();  // Release the token array before warm-up.
   size_t n = A.size();
   sequence<T> R;
   time_loop(rounds, 1.0,

@@ -32,7 +32,7 @@
 using namespace std;
 using namespace benchIO;
 
-void timeHistogram(sequence<uint> In, int rounds, uint buckets, bool verbose, 
+void timeHistogram(const sequence<uint>& In, int rounds, uint buckets, bool verbose,
 		   char* outFile) {
   size_t n = In.size();
   sequence<uint> R;

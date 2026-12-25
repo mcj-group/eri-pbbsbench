@@ -32,7 +32,7 @@
 using namespace std;
 using namespace benchIO;
 
-void timeMatching(edges E, int rounds, char* outFile) {
+void timeMatching(const edges& E, int rounds, char* outFile) {
   size_t m = E.nonZeros;
   size_t n = max(E.numCols,E.numRows);
   parlay::sequence<edgeId> edgeIds;

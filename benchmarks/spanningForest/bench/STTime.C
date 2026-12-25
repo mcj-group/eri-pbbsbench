@@ -31,7 +31,7 @@
 using namespace std;
 using namespace benchIO;
 
-void timeST(edgeArray<vertexId> In, int rounds, char* outFile) {
+void timeST(const edgeArray<vertexId>& In, int rounds, char* outFile) {
   parlay::sequence<edgeId> Out;
   time_loop(rounds, 1.0,
 	    [&] () {Out.clear();},
