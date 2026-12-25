@@ -36,9 +36,8 @@ using namespace benchIO;
 using pstring = parlay::sequence<char>;
 using parlay::to_chars;
 
-void timeLongestRepeatedSubstring(pstring const &s, int rounds, bool verbose, char* outFile) {
-  size_t n = s.size();
-  auto ss = parlay::map(s, [] (char c) {return (unsigned char) c;});
+void timeLongestRepeatedSubstring(const parlay::sequence<unsigned char>& ss,
+                                  int rounds, bool verbose, char* outFile) {
   result_type R;
   time_loop(rounds, 2.0,
 	    [&] () {},
@@ -60,8 +59,6 @@ int main(int argc, char* argv[]) {
   char* oFile = P.getOptionValue("-o");
   bool verbose = P.getOption("-v");
   int rounds = P.getOptionIntValue("-r",1);
-  //parlay::sequence<char> S = parlay::chars_from_file(iFile, true);
-  parlay::sequence<char> S = parlay::to_sequence(parlay::file_map(iFile));
-  
+  auto S = readByteSequence(iFile);
   timeLongestRepeatedSubstring(S, rounds, verbose, oFile);
 }

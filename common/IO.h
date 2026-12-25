@@ -24,6 +24,7 @@
 
 #include <iostream>
 #include <fstream>
+#include <stdexcept>
 #include <string>
 #include <string>
 #include <cstring>
@@ -180,6 +181,20 @@ namespace benchIO {
     writeSeqToStream(file, B);
     file.close();
     return 0;
+  }
+
+  // These benchmarks consume bytes directly. Avoid retaining a second
+  // character sequence just to change the signedness of each element.
+  inline parlay::sequence<unsigned char> readByteSequence(const char* path) {
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    if (!file) throw std::runtime_error("cannot open byte input");
+    auto size = file.tellg();
+    if (size < 0) throw std::runtime_error("cannot get byte input length");
+    auto bytes = parlay::sequence<unsigned char>::uninitialized(size);
+    file.seekg(0);
+    if (size && !file.read(reinterpret_cast<char*>(bytes.data()), size))
+      throw std::runtime_error("short byte input");
+    return bytes;
   }
 
   charstring readStringFromFile(char const *fileName) {

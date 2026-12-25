@@ -57,7 +57,7 @@ ucharseq bw_encode(ucharseq const &s) {
 
   // pad with a null at the start
   auto ss = parlay::tabulate(n+1, [&] (size_t i) {
-      return i == 0 ? 0 : s[i-1];});
+      return i == 0 ? uchar{0} : s[i-1];});
 
   // Sort on suffixes
   // for the example: <0, 7, 4, 1, 8, 5, 2, 6, 32>

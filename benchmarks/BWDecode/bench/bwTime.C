@@ -53,9 +53,7 @@ int main(int argc, char* argv[]) {
   char* iFile = P.getArgument(0);
   char* oFile = P.getOptionValue("-o");
   int rounds = P.getOptionIntValue("-r",1);
-  auto S = parlay::file_map(iFile);
-  //parlay::sequence<char> S = parlay::chars_from_file(iFile, true);
-  auto ss = parlay::map(S, [] (char x) {return (uchar) x;});
+  auto ss = readByteSequence(iFile);
   auto bwseq = bw_encode<unsigned int>(ss);
   
   auto R = timeBW(bwseq, rounds, oFile);

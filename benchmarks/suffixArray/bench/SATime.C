@@ -36,9 +36,7 @@ using namespace std;
 using namespace benchIO;
 using uchar = unsigned char;
 
-void timeSuffixArray(parlay::sequence<char> const &s, int rounds, char* outFile) {
-  size_t n = s.size();
-  auto ss = parlay::tabulate(n, [&] (size_t i) -> uchar {return (uchar) s[i];});
+void timeSuffixArray(const parlay::sequence<uchar>& ss, int rounds, char* outFile) {
   parlay::sequence<indexT> R;
   time_loop(rounds, 1.0,
        [&] () {R.clear();},
@@ -53,7 +51,7 @@ int main(int argc, char* argv[]) {
   char* iFile = P.getArgument(0);
   char* oFile = P.getOptionValue("-o");
   int rounds = P.getOptionIntValue("-r",1);
-  parlay::sequence<char> S = readStringFromFile(iFile);
+  auto S = readByteSequence(iFile);
   
   timeSuffixArray(S, rounds, oFile);
 }
