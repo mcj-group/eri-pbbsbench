@@ -1,0 +1,12 @@
+--- a/parlay/internal/quicksort.h
++++ b/parlay/internal/quicksort.h
+@@ -20,7 +20,7 @@
+
+ template <typename Iterator>
+-bool base_case(Iterator x, size_t n) {
++bool base_case(Iterator, size_t n) {
+   using value_type = typename std::iterator_traits<Iterator>::value_type;
+-  bool large = std::is_pointer<value_type>::value || (sizeof(x) > 8);
++  bool large = std::is_pointer<value_type>::value || (sizeof(value_type) > 8);
+   return large ? (n < 16) : (n < 24);
+ }
