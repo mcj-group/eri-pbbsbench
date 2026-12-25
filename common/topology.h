@@ -86,9 +86,8 @@ struct vertex {
   void print() {
     cout << id << " (" << pt.x << "," << pt.y << ") " << endl;
   }
-  vertex(point p, size_t i) : pt(p), id(i), reserve(-1)
-			    , badT(NULL)
-  {}
+  vertex(point p, size_t i)
+      : pt(p), t(nullptr), badT(nullptr), id(i), reserve(-1), counter(0) {}
   vertex() {}
 };
 

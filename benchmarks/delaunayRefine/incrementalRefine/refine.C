@@ -294,7 +294,6 @@ triangles<point> refineInternal(triangles<point>& Tri) {
 
   sequence<vertex_t> Vertices;
   sequence<triang_t> Triangles;
-  sequence<vertex_t*> V(extraVertices);
   
   std::tie(Triangles, Vertices) = topology_from_triangles(Tri, extraVertices);
   t.next("from_triangles");
@@ -305,11 +304,11 @@ triangles<point> refineInternal(triangles<point>& Tri) {
     Triangles[i].initialized = 0;
   });
 
-  //  set up extra vertices
-  parallel_for (0, extraVertices, [&] (size_t i) {
-    V[i] = new (&Vertices[i+n]) vertex_t(point(0,0), i+n);
-    // give each one a pointer to two triangles to use
-    V[i]->t = &Triangles[m + 2*i];
+  // The spare vertices already have their final IDs and initial values.
+  auto V = tabulate(extraVertices, [&](size_t i) {
+    auto* v = &Vertices[i + n];
+    v->t = &Triangles[m + 2*i];
+    return v;
   });
   t.next("initializing");
 
@@ -380,11 +379,9 @@ triangles<point> refineInternal(triangles<point>& Tri) {
 
   sequence<size_t> I = pack_index(flag);
   size_t n0 = I.size();
-  sequence<point> rp(n0);
-
-  parallel_for (0, n0, [&] (size_t i) {
+  auto rp = tabulate(n0, [&](size_t i) {
     Vertices[I[i]].id = i;
-    rp[i] = Vertices[I[i]].pt;
+    return Vertices[I[i]].pt;
   });
   pbbs_diagnostics::progress("total_points", n0);
 

@@ -95,7 +95,7 @@ topology_from_triangles(triangles<point> &Tri, size_t extra_points = 0) {
   size_t m = Tri.numTriangles();
 
   auto V = tabulate(n + extra_points, [&] (size_t i) {
-    return (i < n) ? vertex_t(Tri.P[i], i) : vertex_t();});
+    return vertex_t(i < n ? Tri.P[i] : point(0, 0), i);});
 
   sequence<triang_t> Triangs(m + 2 * extra_points);
   sequence<edge> E(m*3);
