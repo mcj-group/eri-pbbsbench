@@ -1,0 +1,12 @@
+--- a/parlay/internal/sequence_ops.h
++++ b/parlay/internal/sequence_ops.h
+@@ -361,6 +361,7 @@
+   auto in_mapped = delayed_seq<outT>(n, [&] (size_t i) { return g(In[i]); });
+
+-  sequence<size_t> Sums(l);
+-  sequence<bool> Fl(n);
++  // The first pass fills every flag and count before the scan.
++  auto Sums = sequence<size_t>::uninitialized(l);
++  auto Fl = sequence<bool>::uninitialized(n);
+   sliced_for(n, _block_size, [&](size_t i, size_t s, size_t e) {
+     size_t r = 0;
