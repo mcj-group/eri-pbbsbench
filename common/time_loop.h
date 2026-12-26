@@ -1,5 +1,6 @@
 #pragma once
 #include "benchmark_diagnostics.h"
+#include "perf_control.h"
 #include "../parlay/internal/get_time.h"
 #include <chrono>
 #include <iomanip>
@@ -61,14 +62,17 @@ void time_loop(int rounds, double delay, F initf, G runf, H endf,
     pbbs_diagnostics::finish(name, 0);
     pbbs_time_detail::invoke(endf);
   }
+  pbbs_time_detail::perf_control perf;
   for (int i=0; i < rounds; i++) {
     pbbs_time_detail::invoke(initf);
 #if defined(PARLAY_OPENCILK) && defined(CILK_STATS) && CILK_STATS
     pbbs_stats::capture(); // discard setup, warmup and the preceding gap
 #endif
+    perf.command("enable\n");
     const auto start = clock::now();
     pbbs_time_detail::invoke(runf);
     double elapsed = std::chrono::duration<double>(clock::now() - start).count();
+    perf.command("disable\n");
 #if defined(PARLAY_OPENCILK) && defined(CILK_STATS) && CILK_STATS
     pbbs_stats::record(pbbs_stats::capture(), name, i + 1);
 #endif

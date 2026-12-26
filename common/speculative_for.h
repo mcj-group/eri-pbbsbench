@@ -20,6 +20,7 @@
 // OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 // WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+#include "benchmark_diagnostics.h"
 #include "../parlay/parallel.h"
 #include "../parlay/primitives.h"
 //#include "atomics.h"
@@ -49,7 +50,8 @@ namespace pbbs {
 
   template <class idxT, class S>
   long speculative_for(S step, idxT s, idxT e, long granularity,
-  		     bool hasState=1, long maxTries=-1) {
+                       bool hasState=1, long maxTries=-1,
+                       pbbs_diagnostics::phase_timer* timer=nullptr) {
     if (maxTries < 0) maxTries = 100 + 200*granularity;
     long maxRoundSize = (e-s)/granularity+1;
     long currentRoundSize = std::max(1L, maxRoundSize / 4);
@@ -66,6 +68,7 @@ namespace pbbs {
     long numberKeep = 0; // number of iterations to carry to next round
     long totalProcessed = 0; // number done including wasteds tries
 
+    if (timer) timer->next("initialization");
     while (numberDone < e) {
       if (round++ > maxTries) 
 	throw std::runtime_error("speculative_for: too many iterations, increase maxTries");
@@ -85,6 +88,7 @@ namespace pbbs {
   	  keep[i] = step.reserve(I[i]);
   	}, loop_granularity);
       }
+      if (timer) timer->next("reserve");
 
       if (hasState) {
         parlay::parallel_for (0, size, [&] (size_t i) {
@@ -94,9 +98,15 @@ namespace pbbs {
   	  if (keep[i]) keep[i] = !step.commit(I[i]);}, loop_granularity);
       }
 
+      if (timer) timer->next("commit");
       // keep iterations that failed for next round
       Ihold = parlay::pack(I.head(size), keep.head(size));
+      if (timer) timer->next("pack");
       numberKeep = Ihold.size();
+      if (timer) {
+        pbbs_diagnostics::progress("round_size", size);
+        pbbs_diagnostics::progress("round_retries", numberKeep);
+      }
       numberDone += size - numberKeep;
 
       //std::cout << size << " : " << numberKeep << " : "
@@ -108,6 +118,11 @@ namespace pbbs {
   				  std::max(maxRoundSize/64 + 1, numberKeep));
       else if (float(numberKeep)/float(size) < .1f)
         currentRoundSize = std::min(currentRoundSize * 2, maxRoundSize);
+    }
+    if (timer) {
+      pbbs_diagnostics::progress("rounds", round);
+      pbbs_diagnostics::progress("processed", totalProcessed);
+      pbbs_diagnostics::progress("retries", totalProcessed - (e - s));
     }
     return totalProcessed;
   }

@@ -43,17 +43,31 @@ struct MISstep {
   Graph const &G;
   MISstep(parlay::sequence<char> & F, const Graph &G) : Flags(F), G(G) {}
 
+#if PBBS_PROGRESS
+  size_t* visits = nullptr;
+#endif
+
   bool reserve(size_t i) {
     size_t d = G[i].degree;
     flag = 1;
+#if PBBS_PROGRESS
+    size_t examined = 0;
+#endif
     for (size_t j = 0; j < d; j++) {
+#if PBBS_PROGRESS
+      ++examined;
+#endif
       size_t ngh = G[i].Neighbors[j];
       if (ngh < i) {
-	if (Flags[ngh] == 1) { flag = 2; return 1;}
+	if (Flags[ngh] == 1) { flag = 2; break;}
 	// need to wait for higher priority neighbor to decide
 	else if (Flags[ngh] == 0) flag = 0; 
       }
     }
+#if PBBS_PROGRESS
+    // Active vertex IDs are unique within a reserve phase.
+    visits[i] += examined;
+#endif
     return 1;
   }
 
@@ -61,9 +75,19 @@ struct MISstep {
 };
 
 parlay::sequence<char> maximalIndependentSet(Graph const &GS) {
+  pbbs_diagnostics::phase_timer timer;
   size_t n = GS.n;
   parlay::sequence<char> Flags(n, (char) 0);
   MISstep mis(Flags, GS);
-  pbbs::speculative_for<vertexId>(mis, 0, n, 20);
+#if PBBS_PROGRESS
+  std::vector<size_t> visits(n, 0);
+  mis.visits = visits.data();
+#endif
+  pbbs::speculative_for<vertexId>(mis, 0, n, 20, true, -1, &timer);
+#if PBBS_PROGRESS
+  size_t total = 0;
+  for (auto count : visits) total += count;
+  pbbs_diagnostics::progress("neighbor_visits", total);
+#endif
   return Flags;
 }
