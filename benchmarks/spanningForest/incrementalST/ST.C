@@ -59,13 +59,17 @@ struct unionFindStep {
 };
 
 parlay::sequence<edgeId> st(edgeArray<vertexId> const &G){
+  pbbs_diagnostics::phase_timer timer;
   size_t m = G.nonZeros;
   size_t n = G.numRows;
   unionFind<vertexId> UF(n);
   parlay::sequence<reservation> R(n);
   unionFindStep UFStep(G, UF, R);
-  pbbs::speculative_for<edgeId>(UFStep, 0, m, 100);
-  return parlay::internal::filter_map(R,
+  pbbs::speculative_for<edgeId>(UFStep, 0, m, 100, true, -1, &timer);
+  pbbs_diagnostics::phase_timer filter_timer;
+  auto forest = parlay::internal::filter_map(R,
 		  [&] (const reservation& a) -> bool {return a.reserved();},
 		  [&] (const reservation& a) -> edgeId {return a.get();});
+  filter_timer.next("filter_map");
+  return forest;
 } 

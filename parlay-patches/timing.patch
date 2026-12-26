@@ -1,0 +1,364 @@
+--- a/parlay/internal/get_time.h
++++ b/parlay/internal/get_time.h
+@@ -8,4 +8,10 @@
+ namespace parlay {
+   namespace internal {
++// Library calls are untimed unless the benchmark passes a phase timer.
++// Nested and concurrent child operations use this default.
++struct ignore_phase {
++  void next(const char*) const {}
++};
++
+ struct timer {
+
+--- a/parlay/internal/integer_sort.h
++++ b/parlay/internal/integer_sort.h
+@@ -131,5 +131,5 @@
+ //
+ template <typename inplace_tag, typename assignment_tag,
+-          typename InIterator, typename OutIterator, typename TmpIterator, typename Get_Key>
++          typename InIterator, typename OutIterator, typename TmpIterator, typename Get_Key, typename Phase = ignore_phase>
+ sequence<size_t> integer_sort_r(slice<InIterator, InIterator> In,
+                                 slice<OutIterator, OutIterator> Out,
+@@ -137,5 +137,5 @@
+                                 Get_Key const &g, size_t key_bits,
+                                 size_t num_buckets,
+-                                float parallelism = 1.0) {
++                                float parallelism = 1.0, Phase phase = {}) {
+   // Parameter In
+   //  [Preconditions]
+@@ -182,5 +182,4 @@
+
+   using T = typename slice<InIterator, InIterator>::value_type;
+-  timer t("integer sort", false);
+   
+   size_t n = In.size();
+@@ -213,4 +212,5 @@
+       }  
+     }
++    phase.next("copy");
+     return sequence<size_t>();
+   }
+@@ -218,4 +218,5 @@
+   else if ((n < PARLAY_INTEGER_SORT_BASE_CASE_SIZE || parallelism < .0001) && !return_offsets) {
+     seq_radix_sort<inplace_tag, assignment_tag>(In, Out, Tmp, g, key_bits);
++    phase.next("sequential_radix_sort");
+     return sequence<size_t>(); 
+   }
+@@ -230,5 +231,5 @@
+     std::tie(offsets, one_bucket) = count_sort<assignment_tag>(In, Out,
+       make_slice(get_bits), num_bkts, parallelism, inplace_tag::value);
+-    t.next("count sort");
++    phase.next("count_sort");
+   
+     if constexpr (inplace_tag::value == true) {
+@@ -256,9 +257,9 @@
+     std::tie(offsets, one_bucket) = count_sort<assignment_tag>(In,
+         Out, make_slice(get_bits), num_outer_buckets, parallelism, !return_offsets);
+-    if (parallelism == 1.0) t.next("recursive count sort");
++    phase.next("count_sort");
+
+     // if all but one bucket are empty, try again on lower bits
+     if (one_bucket) {
+-      return integer_sort_r<inplace_tag, assignment_tag>(In, Out, Tmp, g, shift_bits, 0, parallelism);
++      return integer_sort_r<inplace_tag, assignment_tag>(In, Out, Tmp, g, shift_bits, 0, parallelism, phase);
+     }
+     
+@@ -291,4 +292,5 @@
+         },
+         1);
++    phase.next("sort_buckets");
+     return inner_offsets;
+   }
+@@ -306,5 +308,5 @@
+ // the offsets of each bucket (num_bucket of them)
+ // num_bucket must be less than or equal to 2^bits
+-template <typename inplace_tag, typename assignment_tag, typename InIterator, typename OutIterator, typename TmpIterator, typename Get_Key>
++template <typename inplace_tag, typename assignment_tag, typename InIterator, typename OutIterator, typename TmpIterator, typename Get_Key, typename Phase = ignore_phase>
+ sequence<size_t> integer_sort_(slice<InIterator, InIterator> In,
+                                slice<OutIterator, OutIterator> Out,
+@@ -312,5 +314,5 @@
+                                Get_Key const &g,
+                                size_t bits,
+-                               size_t num_buckets) {
++                               size_t num_buckets, Phase phase = {}) {
+   if (bits == 0) {
+     auto get_key = [&](size_t i) { return static_cast<size_t>(g(In[i])); };
+@@ -318,6 +320,7 @@
+     bits = log2_up(internal::reduce(make_slice(keys), maximum<size_t>()) + 1);
+   }
++  phase.next("initialization");
+   return integer_sort_r<inplace_tag, assignment_tag>(
+-    In, Out, Tmp, g, bits, num_buckets);
++    In, Out, Tmp, g, bits, num_buckets, 1.0, phase);
+ }
+
+@@ -331,13 +334,13 @@
+
+
+-template <typename Iterator, typename Get_Key>
++template <typename Iterator, typename Get_Key, typename Phase = ignore_phase>
+ auto integer_sort(slice<Iterator, Iterator> In,
+                   Get_Key const &g,
+-                  size_t bits = 0) {
++                  size_t bits = 0, Phase phase = {}) {
+   using value_type = typename slice<Iterator, Iterator>::value_type;
+   auto Out = sequence<value_type>::uninitialized(In.size());
+   auto Tmp = uninitialized_sequence<value_type>(In.size());
+   integer_sort_<std::false_type, uninitialized_copy_tag>(
+-    In, make_slice(Out), make_slice(Tmp), g, bits, 0);
++    In, make_slice(Out), make_slice(Tmp), g, bits, 0, phase);
+   return Out;
+ }
+--- a/parlay/internal/sample_sort.h
++++ b/parlay/internal/sample_sort.h
+@@ -17,4 +17,5 @@
+
+ #include "bucket_sort.h"
++#include "get_time.h"
+ #include "quicksort.h"
+ #include "sequence_ops.h"
+@@ -206,9 +207,9 @@
+ template <typename s_size_t = size_t,
+     typename InIterator, typename OutIterator,
+-    typename Compare>
++    typename Compare, typename Phase = ignore_phase>
+ void sample_sort_(slice<InIterator, InIterator> In,
+                           slice<OutIterator, OutIterator> Out,
+                           const Compare& less,
+-                          bool stable = false) {
++                          bool stable = false, Phase phase = {}) {
+   using value_type = typename slice<InIterator, InIterator>::value_type;
+   size_t n = In.size();
+@@ -216,4 +217,5 @@
+   if (n < QUICKSORT_THRESHOLD) {
+     seq_sort_<uninitialized_copy_tag>(In, Out, less, stable);
++    phase.next("sequential_sort");
+   } else {
+     // The larger these are, the more comparisons are done but less
+@@ -244,4 +246,5 @@
+     auto pivots = sequence<value_type>::from_function(num_buckets - 1,
+                                                       [&](size_t i) { return sample_set[OVER_SAMPLE * i]; });
++    phase.next("sample_pivots");
+
+     auto Tmp = uninitialized_sequence<value_type>(n);
+@@ -255,4 +258,5 @@
+                         make_slice(counts).cut(i * num_buckets, (i + 1) * num_buckets), less);
+     });
++    phase.next("sort_blocks");
+
+     // move data from blocks to buckets
+@@ -260,4 +264,5 @@
+         transpose_buckets<uninitialized_relocate_tag>(Tmp.begin(), Out.begin(), counts, n, block_size,
+                                                       num_blocks, num_buckets);
++    phase.next("transpose_buckets");
+
+     // sort within each bucket
+@@ -271,18 +276,19 @@
+       }
+     }, 1);
+-  }
+-}
+-
+-template <typename Iterator, typename Compare>
++    phase.next("sort_buckets");
++  }
++}
++
++template <typename Iterator, typename Compare, typename Phase = ignore_phase>
+ auto sample_sort(slice<Iterator, Iterator> A,
+                  const Compare& less,
+-                 bool stable = false) {
++                 bool stable = false, Phase phase = {}) {
+   using value_type = typename slice<Iterator, Iterator>::value_type;
+   sequence<value_type> R = sequence<value_type>::uninitialized(A.size());
+   if (A.size() < (std::numeric_limits<unsigned int>::max)()) {
+-    sample_sort_<unsigned int>(A, make_slice(R), less, stable);
++    sample_sort_<unsigned int>(A, make_slice(R), less, stable, phase);
+   }
+   else {
+-    sample_sort_<size_t>(A, make_slice(R), less, stable);
++    sample_sort_<size_t>(A, make_slice(R), less, stable, phase);
+   }
+   return R;
+--- a/parlay/internal/collect_reduce.h
++++ b/parlay/internal/collect_reduce.h
+@@ -46,6 +46,6 @@
+
+ // This is for few buckets (e.g. less than 2^16)
+-template <typename Seq, typename Helper>
+-auto collect_reduce_few(Seq const &A, Helper const &helper, size_t num_buckets) {
++template <typename Seq, typename Helper, typename Phase = ignore_phase>
++auto collect_reduce_few(Seq const &A, Helper const &helper, size_t num_buckets, Phase phase = {}) {
+   using result_type = decltype(helper.init());
+   size_t n = A.size();
+@@ -57,6 +57,9 @@
+
+   // if insufficient parallelism, do sequentially
+-  if (n < CR_SEQ_THRESHOLD || num_blocks == 1 || num_threads == 1)
+-    return seq_collect_reduce(A, helper, num_buckets);
++  if (n < CR_SEQ_THRESHOLD || num_blocks == 1 || num_threads == 1) {
++    auto result = seq_collect_reduce(A, helper, num_buckets);
++    phase.next("sequential_reduce");
++    return result;
++  }
+
+   // partial results for each block
+@@ -67,10 +70,14 @@
+   });
+
+-  // comibine partial results into total result
+-  return tabulate(num_buckets, [&](size_t i) {
++  phase.next("partial_histograms");
++
++  // Combine partial histograms.
++  auto result = tabulate(num_buckets, [&](size_t i) {
+     result_type o_val = helper.init();
+     for (size_t j = 0; j < num_blocks; j++)
+       helper.update(o_val, Out[j][i]);
+     return o_val; }, 1);
++  phase.next("combine");
++  return result;
+ }
+
+@@ -160,7 +167,6 @@
+ };
+
+-template <typename Seq, class Helper>
+-auto collect_reduce(Seq const &A, Helper const &helper, size_t num_buckets) {
+-  timer t("collect reduce", false);
++template <typename Seq, class Helper, typename Phase = ignore_phase>
++auto collect_reduce(Seq const &A, Helper const &helper, size_t num_buckets, Phase phase = {}) {
+   using T = typename Seq::value_type;
+   size_t n = A.size();
+@@ -177,5 +183,5 @@
+
+   if (num_buckets <= 4 * num_blocks || n < CR_SEQ_THRESHOLD)
+-    return collect_reduce_few(A, helper, num_buckets);
++    return collect_reduce_few(A, helper, num_buckets, phase);
+
+   // Shift is to align cache lines.
+@@ -197,4 +203,5 @@
+   };
+   get_bucket<hasheq> gb(A, hasheq{helper}, bits);
++  phase.next("build_buckets");
+
+   sequence<T> B = sequence<T>::uninitialized(n);
+@@ -205,9 +212,10 @@
+   block_offsets = integer_sort_<std::false_type, uninitialized_copy_tag>(
+       make_slice(A), make_slice(B), make_slice(Tmp), gb, bits, num_blocks);
+-  t.next("sort");
++  phase.next("partition");
+
+   // results
+   sequence<result_type> sums_s(num_buckets, helper.init());
+   auto sums = sums_s.begin();
++  phase.next("init_bins");
+
+   // now process each block in parallel
+@@ -225,5 +233,5 @@
+     }
+   });
+-  t.next("into tables");
++  phase.next("reduce");
+   return sums_s;
+ }
+@@ -280,11 +288,14 @@
+ //  A is a sequence of key-value pairs
+ //  monoid has fields m.identity and m.f (a binary associative function)
+-template <typename assignment_tag, typename Slice, typename Helper>
+-auto collect_reduce_sparse_(Slice A, Helper const &helper) {
+-  timer t("collect reduce sparse", false);
++template <typename assignment_tag, typename Slice, typename Helper, typename Phase = ignore_phase>
++auto collect_reduce_sparse_(Slice A, Helper const &helper, Phase phase = {}) {
+   using in_type = std::remove_const_t<typename Helper::in_type>;
+   size_t n = A.size();
+
+-  if (n < 10000) return seq_collect_reduce_sparse<assignment_tag>(A, helper);
++  if (n < 10000) {
++    auto result = seq_collect_reduce_sparse<assignment_tag>(A, helper);
++    phase.next("sequential_hash");
++    return result;
++  }
+
+   // #bits is selected so each block fits into L3 cache
+@@ -301,4 +312,5 @@
+   // others share a bucket.
+   auto gb = get_bucket<Helper>(A, helper, bits);
++  phase.next("build_buckets");
+
+   // first bucket based on hash using an integer sort
+@@ -308,5 +320,5 @@
+       count_sort<assignment_tag>(make_slice(A), make_slice(B),
+                                  make_slice(keys), num_buckets).first;
+-  t.next("integer sort");
++  phase.next("partition");
+   // all buckets up to heavy_cutoff have a single key in them
+   size_t heavy_cutoff = gb.heavy_hitters;
+@@ -325,20 +337,22 @@
+     } else return seq_collect_reduce_sparse<uninitialized_relocate_tag>(block, helper);
+   }, 1);
+-  t.next("block hash");
++  phase.next("block_hash");
+
+   // flatten the results
+-  return flatten(std::move(tables));
+-}
+-
+-template <typename T, typename Helper>
+-auto collect_reduce_sparse(sequence<T> &&A, Helper const &helper) {
+-  auto r = collect_reduce_sparse_<uninitialized_relocate_tag>(make_slice(A), helper);
++  auto result = flatten(std::move(tables));
++  phase.next("flatten");
++  return result;
++}
++
++template <typename T, typename Helper, typename Phase = ignore_phase>
++auto collect_reduce_sparse(sequence<T> &&A, Helper const &helper, Phase phase = {}) {
++  auto r = collect_reduce_sparse_<uninitialized_relocate_tag>(make_slice(A), helper, phase);
+   clear_relocated(A);
+   return r;
+ }
+
+-template <typename Range, typename Helper>
+-auto collect_reduce_sparse(Range const &A, Helper const &helper) {
+-  return collect_reduce_sparse_<uninitialized_copy_tag>(make_slice(A), helper);
++template <typename Range, typename Helper, typename Phase = ignore_phase>
++auto collect_reduce_sparse(Range const &A, Helper const &helper, Phase phase = {}) {
++  return collect_reduce_sparse_<uninitialized_copy_tag>(make_slice(A), helper, phase);
+ }
+
+--- a/parlay/internal/group_by.h
++++ b/parlay/internal/group_by.h
+@@ -213,6 +213,6 @@
+ template <typename R,
+     typename Hash = parlay::hash<range_value_type_t<R>>,
+-    typename Equal = std::equal_to<>>
+-auto remove_duplicates(R&& A, Hash&& hash = {}, Equal&& equal = {}) {
++    typename Equal = std::equal_to<>, typename Phase = internal::ignore_phase>
++auto remove_duplicates(R&& A, Hash&& hash = {}, Equal&& equal = {}, Phase phase = {}) {
+   static_assert(is_random_access_range_v<R>);
+   static_assert(std::is_invocable_r_v<size_t, Hash, range_reference_type_t<R>>);
+@@ -220,5 +220,5 @@
+   static_assert(std::is_constructible_v<range_value_type_t<R>, range_reference_type_t<R>>);
+   auto helper = remove_duplicates_helper<range_value_type_t<R>,Hash,Equal>{hash,equal};
+-  return internal::collect_reduce_sparse(std::forward<R>(A), helper);
++  return internal::collect_reduce_sparse(std::forward<R>(A), helper, phase);
+ }
+
+@@ -250,6 +250,6 @@
+ // of each interger value. The range num_buckets must be specified
+ // and it is an error if any integers is out of the range [0:num_buckets).
+-template <typename Integer_t, typename R>
+-auto histogram_by_index(R&& A, Integer_t num_buckets) {
++template <typename Integer_t, typename R, typename Phase = internal::ignore_phase>
++auto histogram_by_index(R&& A, Integer_t num_buckets, Phase phase = {}) {
+   struct helper {
+     using key_type = range_value_type_t<R>;
+@@ -263,5 +263,5 @@
+       d = s.size(); }
+   };
+-  return internal::collect_reduce(A, helper{A.size()}, num_buckets);
++  return internal::collect_reduce(A, helper{A.size()}, num_buckets, phase);
+ }
+

@@ -28,7 +28,7 @@
 #include "parlay/random.h"
 #include "parlay/io.h"
 #include "parlay/internal/collect_reduce.h"
-#include "parlay/internal/get_time.h"
+#include "common/benchmark_diagnostics.h"
 #include "bw.h"
 
 using std::cout;
@@ -37,7 +37,7 @@ using std::endl;
 // Int needs to be large enough to store s.size().
 template <class Int>
 ucharseq bw_decode_(ucharseq const &s) {
-  parlay::internal::timer t("trans", false);
+  pbbs_diagnostics::phase_timer t;
   Int n = s.size();
 
   struct link {Int next; uchar c;
@@ -47,7 +47,7 @@ ucharseq bw_decode_(ucharseq const &s) {
   auto lnks = parlay::delayed_tabulate(n, [&] (size_t i) {
      return link(i, s[i]);});
   auto [links, c_] = parlay::internal::count_sort(parlay::make_slice(lnks), s, 256);
-  t.next("count sort");
+  t.next("count_sort");
 
   // break lists into blocks
   Int block_size = 5000;
@@ -72,11 +72,11 @@ ucharseq bw_decode_(ucharseq const &s) {
       }
     }, 1000);
 
-  t.next("set next");
+  t.next("set_next");
 
   // indices of heads;
   auto heads = parlay::pack_index<Int>(head_flags);
-  t.next("pack index");
+  t.next("pack_index");
 
   // map over each head and follow the list until reaching the next head
   // as following the list, add characters to a buffer
@@ -99,14 +99,14 @@ ucharseq bw_decode_(ucharseq const &s) {
       auto trimmed = parlay::tabulate(i, [&] (size_t j) {return buffer[j];});
       return std::make_pair(std::move(trimmed), pos % n);
     }, 1);
-  t.next("follow pointers");
+  t.next("follow_pointers");
 
   // location in heads for each head in s
   auto location_in_heads = parlay::sequence<Int>::uninitialized(n);
   Int m = heads.size();
   parlay::parallel_for(0, m, [&] (Int i) {
       location_in_heads[heads[i]] = i; });
-  t.next("link heads");
+  t.next("link_heads");
   
   // start at first block and follow next pointers
   // putting each into ordered_blocks
@@ -117,7 +117,7 @@ ucharseq bw_decode_(ucharseq const &s) {
     pos = blocks[j].second;
     ordered_blocks[i] = std::move(blocks[j].first);
   }
-  t.next("order heads");
+  t.next("order_heads");
 
   // flatten ordered blocks into final string
   auto res = parlay::flatten(ordered_blocks);
@@ -125,7 +125,7 @@ ucharseq bw_decode_(ucharseq const &s) {
 
   // The decoded sentinel is the final byte.
   res.pop_back();
-  t.next("remove sentinel");
+  t.next("remove_sentinel");
   return res;
 }
 

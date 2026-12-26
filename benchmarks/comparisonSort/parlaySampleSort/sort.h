@@ -1,9 +1,10 @@
+#include "common/benchmark_diagnostics.h"
 #include "parlay/internal/sample_sort.h"
 
 constexpr bool INPLACE = false;
 
 template <class T, class BinPred>
 parlay::sequence<T> compSort(parlay::sequence<T> const &A, const BinPred& f) {
-  return parlay::internal::sample_sort(parlay::make_slice(A), f);
+  return parlay::internal::sample_sort(parlay::make_slice(A), f, false, pbbs_diagnostics::phase_timer{});
 }
 

@@ -20,10 +20,11 @@
 // OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 // WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+#include "common/benchmark_diagnostics.h"
 #include "SA.h"
 #include "algorithm/suffix_array.h"
 
 parlay::sequence<indexT> suffixArray(parlay::sequence<unsigned char> const &s) {
-  return suffix_array<indexT>(s);
+  return suffix_array<indexT>(s, pbbs_diagnostics::phase_timer{});
 }
 
