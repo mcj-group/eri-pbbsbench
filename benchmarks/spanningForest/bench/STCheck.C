@@ -20,6 +20,7 @@
 // OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 // WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+#include "common/validation.h"
 #include <iostream>
 #include <algorithm>
 #include <cstring>
@@ -39,7 +40,7 @@ int main(int argc, char* argv[]) {
   char* oFile = fnames.second;
 
   edgeArray<vertexId> In = readEdgeArrayFromFile<vertexId>(iFile);
-  parlay::sequence<edgeId> Out = readIntSeqFromFile<edgeId>(oFile);
+  auto Out = validation::indices<edgeId>(oFile);
   size_t n = Out.size();
 
   //run serial ST
@@ -53,8 +54,10 @@ int main(int argc, char* argv[]) {
   //check if ST has cycles by running serial ST on it
   //and seeing if result changes
   parlay::sequence<bool> flags(In.nonZeros, false);
-  parlay::parallel_for(0, n, [&] (size_t i) {
-      flags[Out[i]] = true;});
+  for (auto id : Out) {
+    if (id >= flags.size() || flags[id]) return 1;
+    flags[id] = true;
+  }
   parlay::sequence<edge<vertexId>> E = parlay::pack(In.E, flags);
   size_t m = E.size();
   

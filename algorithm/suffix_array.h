@@ -38,6 +38,7 @@
 //  template <typename indexT>
 //  parlay::sequence<indexT> suffix_array(parlay::sequence<unsigned char> const &s);
 
+#include <stdexcept>
 #include <math.h>
 #include "../parlay/parallel.h"
 #include "../parlay/primitives.h"
@@ -143,20 +144,25 @@ split_segment_top(parlay::sequence<seg<indexT>> &segOut,
   return C;
 }
 
-template <class indexT, class UCharRange>
-parlay::sequence<indexT> suffix_array(UCharRange const &ss) {
-  parlay::internal::timer sa_timer("Suffix Array", false);
+// BW encoding and LRS call this without a timer to avoid nested measurements.
+template <class indexT, class UCharRange, class Phase = parlay::internal::ignore_phase>
+parlay::sequence<indexT> suffix_array(UCharRange const &ss, Phase sa_timer = {}) {
   size_t n = ss.size();
 
-  // renumber characters densely
-  // start numbering at 1 leaving 0 to indicate end-of-string
-  size_t pad = 48;
+  if (n == 0) { sa_timer.next("pack_prefixes"); return {}; }
+
+  size_t pad = 95;
   parlay::sequence<indexT> flags(256, (indexT) 0);
   parlay::parallel_for (0, n, [&] (size_t i) {
-      if (!flags[ss[i]]) flags[ss[i]] = 1;}, 1000);
+      auto* flag = &flags[ss[i]];
+      if (!__atomic_load_n(flag, __ATOMIC_RELAXED))
+        __atomic_store_n(flag, 1, __ATOMIC_RELAXED);
+    }, 1000);
   auto add = [&] (indexT a, indexT b) {return a + b;};
   indexT m;
   std::tie(flags, m) = parlay::scan(flags, parlay::make_monoid(add,(indexT) 1));
+
+  if (m > 256) throw std::invalid_argument("suffix array supports at most 255 distinct bytes");
 
   // pad the end of string with 0s
   auto s = parlay::tabulate(n + pad, [&] (size_t i) -> uchar {
@@ -174,18 +180,18 @@ parlay::sequence<indexT> suffix_array(UCharRange const &ss) {
       for (indexT j=1; j < nchars; j++) r = r*m + s[i+j];
       return (r << 32) + i;
     });
-  sa_timer.next("copy into 128bit int");
+  sa_timer.next("pack_prefixes");
 
   // sort based on packed words ??
   parlay::sort_inplace(Cl, std::less<uint128>());
-  sa_timer.next("sort");
+  sa_timer.next("sort_prefixes");
 
   // identify segments of equal values
   auto ranks = parlay::sequence<indexT>::uninitialized(n);
   auto seg_outs = parlay::sequence<seg<indexT>>::uninitialized(n); 
   parlay::sequence<ipair<indexT>> C = split_segment_top(seg_outs, ranks, Cl);
   Cl.clear();
-  sa_timer.next("split top");
+  sa_timer.next("split_top");
 
   indexT offset = nchars;
   uint round =0;
@@ -202,8 +208,8 @@ parlay::sequence<indexT> suffix_array(UCharRange const &ss) {
     // only keep segments that are longer than 1 (otherwise already sorted)
     parlay::sequence<seg<indexT>> Segs = parlay::filter(seg_outs.cut(0,nKeys), is_seg);
     indexT nSegs = Segs.size();
+    sa_timer.next("filter_segments");
     if (nSegs == 0) break;
-    sa_timer.next("filter and scan");
 
     auto offsets = parlay::sequence<indexT>::uninitialized(nSegs);
     parlay::parallel_for (0, nSegs, [&] (size_t i) {
@@ -223,7 +229,7 @@ parlay::sequence<indexT> suffix_array(UCharRange const &ss) {
 	  return A.first < B.first;};
 	parlay::sort_inplace(Ci, less);
       });
-    sa_timer.next("sort");
+    sa_timer.next("sort_segments");
 
     // starting offset for each segment ???
     nKeys = parlay::scan_inplace(offsets, parlay::addm<indexT>());
@@ -238,7 +244,7 @@ parlay::sequence<indexT> suffix_array(UCharRange const &ss) {
 		      ranks,
 		      C.cut(start, start+l));
       }, 100);
-    sa_timer.next("split");
+    sa_timer.next("split_segments");
     
     if (verbose)
       std::cout << "length: " << offset << " keys remaining: " << nKeys << std::endl;
@@ -247,5 +253,6 @@ parlay::sequence<indexT> suffix_array(UCharRange const &ss) {
   }
   parlay::parallel_for (0, n, [&] (size_t i) {
       ranks[i] = C[i].second;});
+  sa_timer.next("rank_update");
   return ranks;
 }

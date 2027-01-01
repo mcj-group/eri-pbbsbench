@@ -1,0 +1,30 @@
+--- a/parlay/hash_table.h
++++ b/parlay/hash_table.h
+@@ -7,4 +7,5 @@
+ #include <atomic>
+ #include <iostream>
++#include <type_traits>
+
+ #include "delayed_sequence.h"
+@@ -51,4 +52,13 @@
+   };
+
++  // A concurrent insertion can replace the pointer being probed. Pair this
++  // load with the mesh tables' CAS. Lookup and extraction follow the join.
++  static eType load_for_insert(const eType* slot) {
++    if constexpr (std::is_pointer_v<eType>)
++      return __atomic_load_n(slot, __ATOMIC_SEQ_CST);
++    else
++      return *slot;
++  }
++
+   index hashToRange(index h) { return static_cast<index>(static_cast<size_t>(h) % m); }
+   index firstIndex(kType v) { return hashToRange(hashStruct.hash(v)); }
+@@ -78,6 +88,6 @@
+   bool insert(eType v) {
+     index i = firstIndex(hashStruct.getKey(v));
+     while (true) {
+-      eType c = TA[i];
++      eType c = load_for_insert(&TA[i]);
+       if (c == empty) {
+         if (hashStruct.cas(&TA[i], c, v)) return true;

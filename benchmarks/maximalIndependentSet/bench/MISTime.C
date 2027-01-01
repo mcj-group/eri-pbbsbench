@@ -34,6 +34,7 @@ using namespace benchIO;
 
 void timeMIS(Graph const &G, int rounds, char* outFile) {
   parlay::sequence<char> flags = maximalIndependentSet(G);
+  pbbs_diagnostics::finish("MIS", 0);
   time_loop(rounds, 1.0,
 	    [&] () {flags.clear();},
 	    [&] () {flags = maximalIndependentSet(G);},

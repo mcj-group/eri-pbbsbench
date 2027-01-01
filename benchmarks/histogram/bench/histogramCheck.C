@@ -20,20 +20,20 @@
 // OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 // WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-#include <iostream>
-#include <algorithm>
-#include <cstring>
-#include "parlay/parallel.h"
-#include "parlay/primitives.h"
-#include "common/sequenceIO.h"
-#include "common/atomics.h"
-#include "common/parse_command_line.h"
-using namespace std;
-using namespace benchIO;
+#include "common/validation.h"
 
-int main(int argc, char* argv[]) {
-  commandLine P(argc,argv,"<inFile> <outFile>");
-  pair<char*,char*> fnames = P.IOFileNames();
-  char* infile = fnames.first;
-  char* outfile = fnames.second;
+int main(int argc, char** argv) {
+  using namespace validation;
+  if (argc != 3 && argc != 4) return 1;
+  std::ifstream in(argv[1]), out(argv[2]);
+  require(header(in) == "sequenceInt" && header(out) == "sequenceInt", "wrong histogram header");
+  // The runner supplies the configured bin count, including trailing zeros.
+  auto bins = values<uint32_t>(out);
+  if (argc == 4) require(bins.size() == std::stoull(argv[3]), "wrong bin count");
+  while (more(in)) {
+    size_t k = read<size_t>(in);
+    require(k < bins.size() && bins[k] != 0, "missing histogram occurrence");
+    --bins[k];
+  }
+  for (auto count : bins) require(count == 0, "extra histogram occurrence");
 }

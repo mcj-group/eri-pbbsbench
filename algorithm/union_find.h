@@ -34,7 +34,7 @@ struct unionFind {
   parlay::sequence<vertexId> parents;
 
   bool is_root(vertexId u) {
-    return parents[u] < 0;}
+    return __atomic_load_n(&parents[u], __ATOMIC_RELAXED) < 0;}
 
   // initialize n elements all as roots
   unionFind(size_t n) {
@@ -42,13 +42,13 @@ struct unionFind {
 
   vertexId find(vertexId i) {
     if (is_root(i)) return i;
-    vertexId p = parents[i];
+    vertexId p = __atomic_load_n(&parents[i], __ATOMIC_RELAXED);
     if (is_root(p)) return p;
 
     // find root, shortcutting along the way
     do {
-      vertexId gp = parents[p];
-      parents[i] = gp;
+      vertexId gp = __atomic_load_n(&parents[p], __ATOMIC_RELAXED);
+      __atomic_store_n(&parents[i], gp, __ATOMIC_RELAXED);
       i = p;
       p = gp;
     } while (!is_root(p));
@@ -73,11 +73,11 @@ struct unionFind {
   // to smaller vertexId).
   // Does not use ranks.
   void link(vertexId u, vertexId v) {
-    parents[u] = v;}
+    __atomic_store_n(&parents[u], v, __ATOMIC_RELAXED);}
 
   // returns true if successful
   bool tryLink(vertexId u, vertexId v) {
-    return (parents[u] == -1 &&
+    return (__atomic_load_n(&parents[u], __ATOMIC_RELAXED) == -1 &&
 	    pbbs::atomic_compare_and_swap(&parents[u], -1, v));
   }
 };

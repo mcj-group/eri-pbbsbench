@@ -30,3 +30,9 @@ clean : FORCE
 	  make clean -s -C testData/$$data ; \
 	  make clean -s -C testData/$$data/data ; \
 	done
+
+.PHONY: prepare-parlay
+prepare-parlay:
+	bash parlay-patches/prepare.sh
+
+$(sort $(ALL_BENCHMARKS) $(DATA_GENERATORS)): | prepare-parlay

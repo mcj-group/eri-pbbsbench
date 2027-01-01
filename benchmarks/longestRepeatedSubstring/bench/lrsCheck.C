@@ -20,23 +20,45 @@
 // OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 // WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-#include <iostream>
-#include <algorithm>
-#include <cstring>
-#include "parlay/parallel.h"
-#include "parlay/primitives.h"
-#include "common/IO.h"
-#include "common/parse_command_line.h"
-#include "lrs.h"
-using namespace std;
-using namespace benchIO;
+#include "common/validation.h"
+#include "parlay/io.h"
+#include "../../../algorithm/suffix_array.h"
+#include <sstream>
 
+int main(int argc, char** argv) {
+  using namespace validation;
+  if (argc != 3) return 1;
+  auto file = parlay::file_map(argv[1]);
+  size_t n = file.size();
+  auto text = parlay::tabulate(n, [&](size_t i) { return static_cast<unsigned char>(file[i]); });
+  std::ifstream out(argv[2]);
+  std::string result((std::istreambuf_iterator<char>(out)), {});
+  // Accept Rust's labeled tuple and the three PBBS integers.
+  std::istringstream fields(result);
+  auto number = [&](const char* label) {
+    if (result.rfind("len:", 0) == 0) {
+      fields >> std::ws;
+      for (auto p = label; *p; ++p) require(fields.get() == *p, "bad LRS label");
+    }
+    return read<size_t>(fields);
+  };
+  size_t len = number("len:"), a = number("loc1:"), b = number("loc2:");
+  require(!more(fields), "extra LRS fields");
+  if (n < 2) return len != 0 || a != 0 || b != 0;
+  require(a != b && a < n && b < n && len <= n - std::max(a, b), "invalid LRS locations");
+  require(std::equal(text.begin()+a, text.begin()+a+len, text.begin()+b), "substrings differ");
 
-int main(int argc, char* argv[]) {
-  commandLine P(argc,argv,"<infile> <outfile>");
-  pair<char*,char*> fnames = P.IOFileNames();
-  //str_t In = readStringFromFile(fnames.first);
-  //str_t Out = readStringFromFile(fnames.second);
-
-  return 0;
+  // Validate the suffix permutation independently, then use Kasai's linear
+  // scan to compute the true maximum without the benchmark's doubling/RMQ.
+  auto sa = suffix_array<uint32_t>(text);
+  auto rank = inverse(text, sa);
+  size_t longest = 0, h = 0;
+  for (size_t i = 0; i < n; ++i) {
+    if (rank[i] == 1) { h = 0; continue; }
+    size_t j = sa[rank[i] - 2];
+    while (i+h < n && j+h < n && text[i+h] == text[j+h]) ++h;
+    longest = std::max(longest, h);
+    if (h) --h;
+  }
+  require(len == longest, "LRS is not maximal");
 }

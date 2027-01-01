@@ -20,6 +20,7 @@
 // OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 // WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+#include "common/validation.h"
 #include <iostream>
 #include <algorithm>
 #include <cstring>
@@ -42,7 +43,7 @@ int checkMaximalIndependentSet(graph<size_t> const &G,
 	bool hasNeighbor = false;
 	for (size_t j=0; j < G[i].degree; j++) {
 	  size_t ngh = G[i].Neighbors[j];
-	  if (Flags[ngh] == 1) {
+	  if (ngh != i && Flags[ngh] == 1) {
 	    hasNeighbor = true;
 	    if (Flags[i] == 1) return P(i, ngh);
 	  }
@@ -69,11 +70,12 @@ int main(int argc, char* argv[]) {
   char* oFile = fnames.second;
 
   graph<size_t> G = readGraphFromFile<size_t>(iFile);
-  parlay::sequence<size_t> Out = readIntSeqFromFile<size_t>(oFile);
+  auto Out = validation::indices<size_t>(oFile);
   if (Out.size() != G.n) {
     cout << "checkMaximalIndependentSet: output file not of right length" << endl;
     return(1);
   }
 
+  for (auto flag : Out) if (flag != 1 && flag != 2) return 1;
   return checkMaximalIndependentSet(G, Out);
 }

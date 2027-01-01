@@ -61,7 +61,7 @@ struct hashEdges {
 	    (s1.second < s2.second) ? -1 : 0);
   }
   bool cas(eType* p, eType o, eType n) {
-    return pbbs::atomic_compare_and_swap(p, o, n);
+    return __atomic_compare_exchange_n(p, &o, n, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
   }
   bool replaceQ(eType s, eType s2) {return 0;}
 };
