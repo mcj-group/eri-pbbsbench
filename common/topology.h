@@ -88,7 +88,7 @@ struct vertex {
   }
   vertex(point p, size_t i)
       : pt(p), t(nullptr), badT(nullptr), id(i), reserve(-1), counter(0) {}
-  vertex() {}
+  vertex() : vertex(point(), 0) {}
 };
 
 inline int mod3(int i) {return (i>2) ? i-3 : i;}

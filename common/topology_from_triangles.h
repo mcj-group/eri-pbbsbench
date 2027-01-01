@@ -47,7 +47,7 @@ using index_t = int;
 using index_pair = pair<index_t,index_t>;
 using edge = pair<index_pair, triang_t*>;
 
-// Hash table to store directed edges
+// Hash table to store skinny triangles
 struct hashEdges {
   using kType = index_pair;
   using eType = edge*;
@@ -77,7 +77,7 @@ topology_from_triangles(triangles<point> &Tri, size_t extra_points = 0) {
   size_t m = Tri.numTriangles();
 
   auto V = tabulate(n + extra_points, [&] (size_t i) {
-    return vertex_t(i < n ? Tri.P[i] : point(0, 0), i);});
+    return (i < n) ? vertex_t(Tri.P[i], i) : vertex_t();});
 
   sequence<triang_t> Triangs(m + 2 * extra_points);
   sequence<edge> E(m*3);
