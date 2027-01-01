@@ -60,7 +60,7 @@ using vertexQs = sequence<Qs>;
 // *************************************************************
 
 struct hashTriangles {
-  using eType = mesh_slot<triang_t>;
+  using eType = triang_t*;
   typedef triang_t* kType;
   eType empty() {return NULL;}
   kType getKey(eType v) { return v;}
@@ -69,7 +69,7 @@ struct hashTriangles {
     return (s->id > s2->id) ? 1 : ((s->id == s2->id) ? 0 : -1);
   }
   bool cas(eType* p, eType o, eType n) {
-    return p->replace(o, n);
+    return __atomic_compare_exchange_n(p, &o, n, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
   }
   bool replaceQ(eType s, eType s2) {return 0;}
 };
@@ -330,9 +330,7 @@ triangles<point> refineInternal(triangles<point>& Tri) {
   // Each iteration processes all bad triangles from the workQ while
   // adding new bad triangles to a new queue
   while (1) {
-    auto badTT = workQ.entries([](const hashTriangles::eType& slot) -> triang_t* {
-      return slot;
-    });
+    sequence<triang_t*> badTT = workQ.entries();
 
     // packs out triangles that are no longer bad
     auto flags = tabulate(badTT.size(), [&] (size_t i) -> bool {
