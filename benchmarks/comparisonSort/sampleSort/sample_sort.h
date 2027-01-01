@@ -5,7 +5,7 @@
 #include <parlay/parallel.h>
 #include <parlay/primitives.h>
 #include <parlay/random.h>
-#include <parlay/internal/get_time.h>
+#include "common/benchmark_diagnostics.h"
 #include <parlay/slice.h>
 #include <parlay/utilities.h>
 #include <parlay/internal/uninitialized_sequence.h>
@@ -30,7 +30,7 @@
 template <typename assignment_tag, typename Range, typename Less>
 void sample_sort_(Range in, Range out, Less less, bool stable=false, int level=1) {
   long n = in.size();
-  parlay::internal::timer t("sample", level==1);
+  pbbs_diagnostics::phase_timer t;
   using T = typename Range::value_type;
   using bucket_key_t = unsigned short;
   
@@ -46,6 +46,7 @@ void sample_sort_(Range in, Range out, Less less, bool stable=false, int level=1
       if (sizeof(T) > 8)
 	parlay::internal::quicksort(out.begin(), n, less);
       else std::sort(out.begin(), out.end(), less);
+    if (level == 1) t.next("sequential_sort");
     return;
   }
 
@@ -69,6 +70,8 @@ void sample_sort_(Range in, Range out, Less less, bool stable=false, int level=1
   auto pivots = parlay::tabulate(num_buckets-1, [&] (long i) {
 						  return oversample[(i+1)*over_ratio];}, 1000);
 
+  if (level == 1) t.next("sample_pivots");
+
   // check if any duplicates among the pivots
   bool duplicates = false;
   for (int i=0; i < num_buckets-2; i++)
@@ -86,14 +89,14 @@ void sample_sort_(Range in, Range out, Less less, bool stable=false, int level=1
   else
     bucket_ids = parlay::tabulate(n, [&] (long i) -> bucket_key_t {
 				       return ss.find(in[i], less);}, 1000);
-  t.next("bucket id");
+  if (level == 1) t.next("bucket_ids");
    
   // sort into the buckets
   auto keys = parlay::internal::uninitialized_sequence<T>(n);
   auto keys_slice = parlay::make_slice(keys);
   auto offsets = parlay::internal::count_sort<assignment_tag>(in, keys_slice,
 							      parlay::make_slice(bucket_ids), num_buckets).first;
-  t.next("count sort");
+  if (level == 1) t.next("count_sort");
   
   // now recursively sort each bucket
   parlay::parallel_for(0, num_buckets, [&, &keys = keys, &offsets = offsets] (long i) {
@@ -106,6 +109,7 @@ void sample_sort_(Range in, Range out, Less less, bool stable=false, int level=1
 						       less, stable, level+1);
     else parlay::uninitialized_relocate_n(out.begin()+first, keys_slice.begin()+first, last-first);
   }, 1);
+  if (level == 1) t.next("sort_buckets");
 }
 
 // A version that returns sequence in the input.
