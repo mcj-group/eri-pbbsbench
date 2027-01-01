@@ -13,7 +13,6 @@ auto lcp(Seq1 const &s_, Seq2 const &SA_)
   using Uint = typename Seq2::value_type;
   size_t len = 111;
   size_t n = SA.size();
-  if (n < 2) return {};
   t.next("init");
     
   // compare first len characters of adjacent strings from SA.
