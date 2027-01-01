@@ -38,7 +38,7 @@
 //  template <typename indexT>
 //  parlay::sequence<indexT> suffix_array(parlay::sequence<unsigned char> const &s);
 
-#include <cstdint>
+#include <stdexcept>
 #include <math.h>
 #include "../parlay/parallel.h"
 #include "../parlay/primitives.h"
@@ -151,6 +151,7 @@ parlay::sequence<indexT> suffix_array(UCharRange const &ss, Phase sa_timer = {})
 
   if (n == 0) { sa_timer.next("pack_prefixes"); return {}; }
 
+  size_t pad = 95;
   parlay::sequence<indexT> flags(256, (indexT) 0);
   parlay::parallel_for (0, n, [&] (size_t i) {
       auto* flag = &flags[ss[i]];
@@ -161,22 +162,24 @@ parlay::sequence<indexT> suffix_array(UCharRange const &ss, Phase sa_timer = {})
   indexT m;
   std::tie(flags, m) = parlay::scan(flags, parlay::make_monoid(add,(indexT) 1));
 
+  if (m > 256) throw std::invalid_argument("suffix array supports at most 255 distinct bytes");
+
+  // pad the end of string with 0s
+  auto s = parlay::tabulate(n + pad, [&] (size_t i) -> uchar {
+      return (i < n) ? flags[ss[i]] : 0;});
+
   if (verbose) std::cout << "distinct characters = " << m-1 << std::endl;
 
-  // Pack 96 bits of characters and 32 bits of suffix position.
-  indexT nchars = floor(96.0 / log2(static_cast<double>(m)));
-  auto pack = [&](auto rank) {
-    auto s = parlay::tabulate(n + nchars - 1, [&](size_t i) -> decltype(rank) {
-      return i < n ? flags[ss[i]] : 0;
-    });
-    return parlay::tabulate(n, [&](size_t i) -> uint128 {
+  // pack characters into 128-bit word, along with the location i
+  // 96 bits for characters, and 32 for location
+  double logm = log2((double) m);
+  indexT nchars = floor(96.0/logm);
+
+  auto Cl = parlay::tabulate(n, [&] (size_t i) -> uint128 {
       uint128 r = s[i];
-      for (indexT j = 1; j < nchars; ++j) r = r*m + s[i+j];
+      for (indexT j=1; j < nchars; j++) r = r*m + s[i+j];
       return (r << 32) + i;
     });
-  };
-  // Rank 256 cannot be represented by a byte.
-  auto Cl = m <= 256 ? pack(uchar{}) : pack(std::uint16_t{});
   sa_timer.next("pack_prefixes");
 
   // sort based on packed words ??
