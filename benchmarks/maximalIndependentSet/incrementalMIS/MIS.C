@@ -59,7 +59,13 @@ struct MISstep {
 #endif
       size_t ngh = G[i].Neighbors[j];
       if (ngh < i) {
-	if (Flags[ngh] == 1) { flag = 2; break;}
+	if (Flags[ngh] == 1) {
+          flag = 2;
+#if PBBS_PROGRESS
+          visits[i] += examined;
+#endif
+          return 1;
+        }
 	// need to wait for higher priority neighbor to decide
 	else if (Flags[ngh] == 0) flag = 0; 
       }
