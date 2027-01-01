@@ -33,7 +33,7 @@ auto lcp(Seq1 const &s_, Seq2 const &SA_)
   if (remain.size() == 0) return L_;
 
   // an inverse permutation for SA
-  auto ISA_ = parlay::sequence<Uint>::uninitialized(n);
+  parlay::sequence<Uint> ISA_(n);
   auto ISA = parlay::make_slice(ISA_);
   parlay::parallel_for(0, n, [&] (size_t i) {
 			       ISA[SA[i]] = i;});
@@ -55,16 +55,19 @@ auto lcp(Seq1 const &s_, Seq2 const &SA_)
 
     // see if next len chars resolves LCP
     // set L for those that do, and keep those that do not for next round
-    remain = parlay::filter(remain, [&](size_t i) {
-      size_t l = 0;
-      if (SA[i] + len < n) {
-        Uint i1 = ISA[SA[i] + len];
-        Uint i2 = ISA[SA[i + 1] + len];
-        l = live[rq.query(i1, i2 - 1)];
-        if (l >= len) return true;
+    remain = parlay::filter(remain, [&](Uint i) {
+      if (SA[i] + len >= n) {
+        __atomic_store_n(&L[i], len, __ATOMIC_RELAXED);
+        return false;
       }
-      __atomic_store_n(&L[i], static_cast<Uint>(len + l), __ATOMIC_RELAXED);
-      return false;
+      Uint i1 = ISA[SA[i]+len];
+      Uint i2 = ISA[SA[i+1]+len];
+      size_t l = live[rq.query(i1, i2-1)];
+      if (l < len) {
+        __atomic_store_n(&L[i], len + l, __ATOMIC_RELAXED);
+        return false;
+      }
+      return true;
     });
     t.next("filter");
     len *= 2;
