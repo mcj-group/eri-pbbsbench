@@ -38,7 +38,6 @@
 //  template <typename indexT>
 //  parlay::sequence<indexT> suffix_array(parlay::sequence<unsigned char> const &s);
 
-#include <atomic>
 #include <cstdint>
 #include <math.h>
 #include "../parlay/parallel.h"
@@ -152,22 +151,16 @@ parlay::sequence<indexT> suffix_array(UCharRange const &ss, Phase sa_timer = {})
 
   if (n == 0) { sa_timer.next("pack_prefixes"); return {}; }
 
-  // Concurrent occurrences can mark the same byte.
-  std::atomic<bool> present[256];
-  for (auto& flag : present) std::atomic_init(&flag, false);
-  parlay::parallel_for(0, n, [&](size_t i) {
-    auto& flag = present[ss[i]];
-    if (!flag.load(std::memory_order_relaxed))
-      flag.store(true, std::memory_order_relaxed);
-  }, 1000);
+  parlay::sequence<indexT> flags(256, (indexT) 0);
+  parlay::parallel_for (0, n, [&] (size_t i) {
+      auto* flag = &flags[ss[i]];
+      if (!__atomic_load_n(flag, __ATOMIC_RELAXED))
+        __atomic_store_n(flag, 1, __ATOMIC_RELAXED);
+    }, 1000);
+  auto add = [&] (indexT a, indexT b) {return a + b;};
+  indexT m;
+  std::tie(flags, m) = parlay::scan(flags, parlay::make_monoid(add,(indexT) 1));
 
-  // Reserve zero for the end of the suffix.
-  indexT flags[256];
-  indexT m = 1;
-  for (size_t i = 0; i < 256; ++i) {
-    flags[i] = m;
-    m += present[i].load(std::memory_order_relaxed);
-  }
   if (verbose) std::cout << "distinct characters = " << m-1 << std::endl;
 
   // Pack 96 bits of characters and 32 bits of suffix position.
