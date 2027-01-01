@@ -113,10 +113,10 @@ namespace pbbs {
       //  << numberDone << " : " << currentRoundSize << std::endl;
 
       // adjust round size based on number of failed attempts
-      if (float(numberKeep)/float(size) > .2f)
+      if (float(numberKeep)/float(size) > .2)
         currentRoundSize = std::max(currentRoundSize/2,
   				  std::max(maxRoundSize/64 + 1, numberKeep));
-      else if (float(numberKeep)/float(size) < .1f)
+      else if (float(numberKeep)/float(size) < .1)
         currentRoundSize = std::min(currentRoundSize * 2, maxRoundSize);
     }
     if (timer) {
